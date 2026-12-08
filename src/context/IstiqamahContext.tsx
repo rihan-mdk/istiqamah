@@ -1,0 +1,319 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { computePrayerSchedule, type ComputedPrayerSchedule } from "@/lib/prayer";
+import { getTodayKey } from "@/lib/hijri";
+import {
+  createEmptyPrayerLog,
+  getDefaultStore,
+  loadStore,
+  normalizeStoreForToday,
+  saveStore,
+} from "@/lib/storage";
+import { registerServiceWorker, syncRemindersToServiceWorker } from "@/lib/notifications";
+import type {
+  IstiqamahStore,
+  PrayerName,
+  ReminderId,
+  UserSettings,
+} from "@/types/istiqamah";
+import { SURAHS } from "@/data/quran";
+
+interface IstiqamahContextValue {
+  store: IstiqamahStore;
+  hydrated: boolean;
+  schedule: ComputedPrayerSchedule;
+  togglePrayer: (prayer: PrayerName) => void;
+  updateSettings: (updater: (prev: UserSettings) => UserSettings) => void;
+  updateReminder: (id: ReminderId, patch: { enabled?: boolean; time?: string }) => void;
+  setSelectedSurah: (surahNumber: number) => void;
+  markAyahRead: (surahNumber: number, ayahNumber: number) => void;
+  setTasbihPreset: (dhikrId: string) => void;
+  setTasbihTarget: (target: number) => void;
+  incrementTasbih: () => void;
+  resetTasbih: () => void;
+  incrementAdhkar: (period: "morning" | "evening", id: string, max: number) => void;
+  toggleFridayKahf: () => void;
+}
+
+const IstiqamahContext = createContext<IstiqamahContextValue | null>(null);
+
+export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
+  const [store, setStore] = useState<IstiqamahStore>(() => getDefaultStore());
+  const [hydrated, setHydrated] = useState(false);
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const loaded = loadStore();
+    setStore(loaded);
+    setHydrated(true);
+
+    const isDark = loaded.settings.theme === "dark";
+    document.documentElement.classList.toggle("dark", isDark);
+
+    registerServiceWorker();
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    saveStore(store);
+    document.documentElement.classList.toggle("dark", store.settings.theme === "dark");
+  }, [store, hydrated]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const schedule = useMemo(() => {
+    return computePrayerSchedule(
+      store.settings.location,
+      store.settings.calculationMethod,
+      store.settings.madhab,
+      store.settings.adjustments,
+      now
+    );
+  }, [
+    store.settings.location,
+    store.settings.calculationMethod,
+    store.settings.madhab,
+    store.settings.adjustments,
+    now,
+  ]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const prayerTimesMap: Record<string, string> = {};
+    for (const p of schedule.prayers) {
+      prayerTimesMap[p.name] = p.formattedTime;
+    }
+    syncRemindersToServiceWorker(store.settings.reminders, prayerTimesMap);
+  }, [hydrated, store.settings.reminders, schedule.prayers]);
+
+  const togglePrayer = useCallback((prayer: PrayerName) => {
+    setStore((prev) => {
+      const normalized = normalizeStoreForToday(prev);
+      const today = getTodayKey();
+      const currentLog = normalized.prayerLogs[today] ?? createEmptyPrayerLog(today);
+      return {
+        ...normalized,
+        prayerLogs: {
+          ...normalized.prayerLogs,
+          [today]: {
+            date: today,
+            completed: {
+              ...currentLog.completed,
+              [prayer]: !currentLog.completed[prayer],
+            },
+          },
+        },
+      };
+    });
+  }, []);
+
+  const updateSettings = useCallback((updater: (prev: UserSettings) => UserSettings) => {
+    setStore((prev) => {
+      const nextSettings = updater(prev.settings);
+      return {
+        ...prev,
+        settings: nextSettings,
+        quran: {
+          ...prev.quran,
+          dailyGoalAyahs: nextSettings.dailyQuranGoal,
+        },
+      };
+    });
+  }, []);
+
+  const updateReminder = useCallback(
+    (id: ReminderId, patch: { enabled?: boolean; time?: string }) => {
+      setStore((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          reminders: prev.settings.reminders.map((r) =>
+            r.id === id ? { ...r, ...patch } : r
+          ),
+        },
+      }));
+    },
+    []
+  );
+
+  const setSelectedSurah = useCallback((surahNumber: number) => {
+    setStore((prev) => ({
+      ...prev,
+      quran: {
+        ...prev.quran,
+        lastSurah: surahNumber,
+        lastAyah: prev.quran.lastSurah === surahNumber ? prev.quran.lastAyah : 1,
+      },
+    }));
+  }, []);
+
+  const markAyahRead = useCallback((surahNumber: number, ayahNumber: number) => {
+    setStore((prev) => {
+      const normalized = normalizeStoreForToday(prev);
+      const today = getTodayKey();
+      const surahMeta = SURAHS.find((s) => s.number === surahNumber);
+      const surahName = surahMeta?.name ?? `Surah ${surahNumber}`;
+
+      const existingTodayIdx = normalized.quran.history.findIndex(
+        (h) => h.date === today && h.surahNumber === surahNumber
+      );
+      const nextHistory = [...normalized.quran.history];
+      if (existingTodayIdx >= 0) {
+        const entry = nextHistory[existingTodayIdx];
+        nextHistory[existingTodayIdx] = {
+          ...entry,
+          startAyah: Math.min(entry.startAyah, ayahNumber),
+          endAyah: Math.max(entry.endAyah, ayahNumber),
+          count: entry.count + 1,
+        };
+      } else {
+        nextHistory.unshift({
+          date: today,
+          surahNumber,
+          surahName,
+          startAyah: ayahNumber,
+          endAyah: ayahNumber,
+          count: 1,
+        });
+      }
+
+      return {
+        ...normalized,
+        quran: {
+          ...normalized.quran,
+          lastSurah: surahNumber,
+          lastAyah: ayahNumber,
+          todayReadAyahs: normalized.quran.todayReadAyahs + 1,
+          lastReadDate: today,
+          history: nextHistory.slice(0, 30),
+        },
+      };
+    });
+  }, []);
+
+  const setTasbihPreset = useCallback((dhikrId: string) => {
+    setStore((prev) => ({
+      ...prev,
+      dhikr: {
+        ...prev.dhikr,
+        selectedDhikrId: dhikrId,
+        count: 0,
+      },
+    }));
+  }, []);
+
+  const setTasbihTarget = useCallback((target: number) => {
+    setStore((prev) => ({
+      ...prev,
+      dhikr: {
+        ...prev.dhikr,
+        target: Math.max(1, target),
+      },
+    }));
+  }, []);
+
+  const incrementTasbih = useCallback(() => {
+    setStore((prev) => {
+      const normalized = normalizeStoreForToday(prev);
+      const today = getTodayKey();
+      const nextCount =
+        normalized.dhikr.count >= normalized.dhikr.target
+          ? 1
+          : normalized.dhikr.count + 1;
+      const nextTodayTotal = normalized.dhikr.todayTotal + 1;
+
+      const nextHistory = [...normalized.dhikr.history];
+      const idx = nextHistory.findIndex((h) => h.date === today);
+      if (idx >= 0) {
+        nextHistory[idx] = { date: today, count: nextTodayTotal };
+      } else {
+        nextHistory.unshift({ date: today, count: nextTodayTotal });
+      }
+
+      return {
+        ...normalized,
+        dhikr: {
+          ...normalized.dhikr,
+          count: nextCount,
+          todayTotal: nextTodayTotal,
+          lastDate: today,
+          history: nextHistory.slice(0, 30),
+        },
+      };
+    });
+  }, []);
+
+  const resetTasbih = useCallback(() => {
+    setStore((prev) => ({
+      ...prev,
+      dhikr: {
+        ...prev.dhikr,
+        count: 0,
+      },
+    }));
+  }, []);
+
+  const incrementAdhkar = useCallback(
+    (period: "morning" | "evening", id: string, max: number) => {
+      setStore((prev) => {
+        const normalized = normalizeStoreForToday(prev);
+        const current = normalized.adhkar[period][id] ?? 0;
+        const nextVal = current >= max ? max : current + 1;
+        return {
+          ...normalized,
+          adhkar: {
+            ...normalized.adhkar,
+            [period]: {
+              ...normalized.adhkar[period],
+              [id]: nextVal,
+            },
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const toggleFridayKahf = useCallback(() => {
+    setStore((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        fridayKahfDone: !prev.settings.fridayKahfDone,
+      },
+    }));
+  }, []);
+
+  const value: IstiqamahContextValue = {
+    store,
+    hydrated,
+    schedule,
+    togglePrayer,
+    updateSettings,
+    updateReminder,
+    setSelectedSurah,
+    markAyahRead,
+    setTasbihPreset,
+    setTasbihTarget,
+    incrementTasbih,
+    resetTasbih,
+    incrementAdhkar,
+    toggleFridayKahf,
+  };
+
+  return <IstiqamahContext.Provider value={value}>{children}</IstiqamahContext.Provider>;
+}
+
+export function useIstiqamah() {
+  const ctx = useContext(IstiqamahContext);
+  if (!ctx) {
+    throw new Error("useIstiqamah must be used within IstiqamahProvider");
+  }
+  return ctx;
+}

@@ -1,0 +1,501 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useIstiqamah } from "@/context/IstiqamahContext";
+import { CALCULATION_METHOD_LABELS, PRESET_LOCATIONS } from "@/lib/prayer";
+import {
+  getNotificationStatus,
+  requestNotificationPermission,
+  sendTestNotification,
+  subscribeToWebPush,
+  type NotificationStatus,
+} from "@/lib/notifications";
+import { isSupabaseConfigured, getSupabaseClient } from "@/lib/supabase";
+import type { CalculationMethodKey, MadhabKey, ReminderId } from "@/types/istiqamah";
+
+function ToggleSwitch({
+  checked,
+  onToggle,
+  ariaLabel,
+  ariaDescribedBy,
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  ariaLabel?: string;
+  ariaDescribedBy?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      aria-describedby={ariaDescribedBy}
+      onClick={onToggle}
+      className={`relative shrink-0 inline-flex items-center w-[48px] h-[28px] rounded-full p-xs transition-colors duration-state-change ease-state-change ${
+        checked
+          ? "justify-end bg-light-primary dark:bg-dark-primary"
+          : "justify-start bg-light-surface-tint dark:bg-dark-surface-tint"
+      }`}
+    >
+      <span
+        className={`block w-[20px] h-[20px] rounded-full ${
+          checked
+            ? "bg-light-on-primary dark:bg-dark-on-primary"
+            : "bg-light-surface dark:bg-dark-surface"
+        }`}
+      />
+    </button>
+  );
+}
+
+export default function SettingsPage() {
+  const { store, updateSettings, updateReminder } = useIstiqamah();
+  const [notifStatus, setNotifStatus] = useState<NotificationStatus>("supported");
+  const [geoStatus, setGeoStatus] = useState<string>("");
+  const [testNotice, setTestNotice] = useState<string>("");
+  const [emailInput, setEmailInput] = useState(store.settings.accountEmail ?? "");
+  const [authMessage, setAuthMessage] = useState("");
+
+  useEffect(() => {
+    setNotifStatus(getNotificationStatus());
+  }, []);
+
+  const handleUseCurrentLocation = () => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGeoStatus("Geolocation is not supported in this browser.");
+      return;
+    }
+    setGeoStatus("Detecting location...");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        updateSettings((prev) => ({
+          ...prev,
+          location: {
+            city: "Current Location",
+            country: `${pos.coords.latitude.toFixed(2)}°, ${pos.coords.longitude.toFixed(2)}°`,
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          },
+        }));
+        setGeoStatus("Updated to your current coordinates.");
+      },
+      () => {
+        setGeoStatus("Location access denied or unavailable.");
+      }
+    );
+  };
+
+  const handleToggleReminder = async (id: ReminderId, currentlyEnabled: boolean) => {
+    if (!currentlyEnabled) {
+      const status = await requestNotificationPermission();
+      setNotifStatus(status);
+      if (status === "unsupported" || status === "denied") {
+        return;
+      }
+      await subscribeToWebPush();
+    }
+    updateReminder(id, { enabled: !currentlyEnabled });
+  };
+
+  const handleSendTest = async () => {
+    const status = await requestNotificationPermission();
+    setNotifStatus(status);
+    if (status !== "granted") {
+      setTestNotice(
+        status === "denied"
+          ? "Notifications are blocked in browser settings."
+          : "Notifications are not supported in this browser."
+      );
+      return;
+    }
+    const sent = await sendTestNotification();
+    setTestNotice(sent ? "Test notification sent." : "Unable to send notification.");
+  };
+
+  const handleSupabaseSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const client = getSupabaseClient();
+    if (!client) {
+      updateSettings((prev) => ({
+        ...prev,
+        accountEmail: emailInput.trim() || null,
+      }));
+      setAuthMessage(
+        "Saved locally. Configure NEXT_PUBLIC_SUPABASE_URL & NEXT_PUBLIC_SUPABASE_ANON_KEY to enable cloud sync."
+      );
+      return;
+    }
+    if (!emailInput.trim()) return;
+    const { error } = await client.auth.signInWithOtp({
+      email: emailInput.trim(),
+    });
+    if (error) {
+      setAuthMessage(error.message);
+    } else {
+      updateSettings((prev) => ({ ...prev, accountEmail: emailInput.trim() }));
+      setAuthMessage("Check your email for the sign-in link.");
+    }
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto px-lg pt-lg flex flex-col gap-xl">
+      <header className="flex items-center gap-sm">
+        <Link
+          href="/"
+          aria-label="Back to Home"
+          className="lg:hidden inline-flex items-center justify-center w-[44px] h-[44px] -ml-sm rounded-full text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change"
+        >
+          <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+            arrow_back
+          </span>
+        </Link>
+        <div className="flex flex-col">
+          <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted">
+            Preferences
+          </span>
+          <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface dark:text-dark-on-surface">
+            Settings
+          </h1>
+        </div>
+      </header>
+
+      <main className="flex flex-col gap-xl">
+        {/* Location & Calculation */}
+        <section aria-labelledby="loc-heading" className="flex flex-col gap-sm">
+          <h2
+            id="loc-heading"
+            className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
+          >
+            Location &amp; Prayer Calculation
+          </h2>
+          <div className="divide-y divide-light-outline dark:divide-dark-outline">
+            <div className="py-md flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
+              <div className="flex flex-col">
+                <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+                  Location
+                </span>
+                <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  {store.settings.location.city}, {store.settings.location.country}
+                </span>
+                {geoStatus && (
+                  <span className="font-label text-label-sm text-light-primary dark:text-dark-primary mt-xs">
+                    {geoStatus}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-sm">
+                <select
+                  aria-label="Select city"
+                  value={
+                    PRESET_LOCATIONS.some(
+                      (l) => l.city === store.settings.location.city
+                    )
+                      ? store.settings.location.city
+                      : "custom"
+                  }
+                  onChange={(e) => {
+                    const found = PRESET_LOCATIONS.find(
+                      (l) => l.city === e.target.value
+                    );
+                    if (found) {
+                      updateSettings((prev) => ({ ...prev, location: found }));
+                      setGeoStatus("");
+                    }
+                  }}
+                  className="px-sm py-xs min-h-[40px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
+                >
+                  {PRESET_LOCATIONS.map((loc) => (
+                    <option key={loc.city} value={loc.city}>
+                      {loc.city}, {loc.country}
+                    </option>
+                  ))}
+                  {!PRESET_LOCATIONS.some(
+                    (l) => l.city === store.settings.location.city
+                  ) && <option value="custom">Current Coordinates</option>}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleUseCurrentLocation}
+                  className="px-md py-xs min-h-[40px] rounded bg-light-surface-tint dark:bg-dark-surface-tint text-light-on-surface-tint dark:text-dark-on-surface-tint font-label text-label-sm hover:bg-light-outline dark:hover:bg-dark-outline transition-colors duration-state-change ease-state-change"
+                >
+                  Detect
+                </button>
+              </div>
+            </div>
+
+            <div className="py-md flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
+              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+                Calculation method
+              </span>
+              <select
+                aria-label="Prayer calculation method"
+                value={store.settings.calculationMethod}
+                onChange={(e) =>
+                  updateSettings((prev) => ({
+                    ...prev,
+                    calculationMethod: e.target.value as CalculationMethodKey,
+                  }))
+                }
+                className="px-sm py-xs min-h-[40px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
+              >
+                {Object.entries(CALCULATION_METHOD_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="py-md flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
+              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+                Asr juristic method
+              </span>
+              <select
+                aria-label="Asr juristic method"
+                value={store.settings.madhab}
+                onChange={(e) =>
+                  updateSettings((prev) => ({
+                    ...prev,
+                    madhab: e.target.value as MadhabKey,
+                  }))
+                }
+                className="px-sm py-xs min-h-[40px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
+              >
+                <option value="Shafi">Standard (Shafi, Maliki, Hanbali)</option>
+                <option value="Hanafi">Hanafi</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        {/* Notifications & Reminders */}
+        <section aria-labelledby="notif-heading" className="flex flex-col gap-sm">
+          <div className="flex items-center justify-between gap-md">
+            <h2
+              id="notif-heading"
+              className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
+            >
+              Notifications &amp; Reminders
+            </h2>
+            <button
+              type="button"
+              onClick={handleSendTest}
+              className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+            >
+              Test notification
+            </button>
+          </div>
+
+          {notifStatus === "unsupported" && (
+            <p className="p-sm rounded bg-light-surface-container dark:bg-dark-surface-container font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+              Browser notifications are not supported on this device or browser.
+            </p>
+          )}
+          {notifStatus === "denied" && (
+            <p className="p-sm rounded bg-light-surface-container dark:bg-dark-surface-container font-body text-body-md text-error">
+              Notification permission was denied. Please enable notifications in your browser settings to receive reminders.
+            </p>
+          )}
+          {testNotice && (
+            <p className="font-label text-label-sm text-light-primary dark:text-dark-primary">
+              {testNotice}
+            </p>
+          )}
+
+          <div className="flex flex-col">
+            {store.settings.reminders.map((rem) => (
+              <div
+                key={rem.id}
+                className="flex items-center justify-between gap-md py-md border-b border-light-outline dark:border-dark-outline"
+              >
+                <div className="flex flex-col gap-xs">
+                  <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+                    {rem.label}
+                  </span>
+                  <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    {rem.description}
+                  </span>
+                </div>
+                <div className="flex items-center gap-sm">
+                  {rem.time !== "" && (
+                    <input
+                      type="time"
+                      value={rem.time}
+                      aria-label={`${rem.label} time`}
+                      onChange={(e) => updateReminder(rem.id, { time: e.target.value })}
+                      className="px-xs py-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"
+                    />
+                  )}
+                  <ToggleSwitch
+                    checked={rem.enabled}
+                    ariaLabel={rem.label}
+                    onToggle={() => handleToggleReminder(rem.id, rem.enabled)}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Islamic Calendar */}
+        <section aria-labelledby="calendar-heading" className="flex flex-col gap-sm">
+          <h2
+            id="calendar-heading"
+            className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
+          >
+            Islamic Calendar
+          </h2>
+          <div className="flex flex-col">
+            <div className="py-md flex items-center justify-between gap-md border-b border-light-outline dark:border-dark-outline">
+              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+                Hijri calculation
+              </span>
+              <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                Umm al-Qura
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-md py-md border-b border-light-outline dark:border-dark-outline">
+              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+                Show Hijri date
+              </span>
+              <ToggleSwitch
+                checked={store.settings.showHijri}
+                ariaLabel="Show Hijri date"
+                onToggle={() =>
+                  updateSettings((prev) => ({
+                    ...prev,
+                    showHijri: !prev.showHijri,
+                  }))
+                }
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Daily Goals & Appearance */}
+        <section aria-labelledby="goals-settings-heading" className="flex flex-col gap-sm">
+          <h2
+            id="goals-settings-heading"
+            className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
+          >
+            Daily Goals &amp; Appearance
+          </h2>
+          <div className="flex flex-col">
+            <div className="py-md flex items-center justify-between gap-md border-b border-light-outline dark:border-dark-outline">
+              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+                Daily Qur&apos;an goal (ayahs)
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={500}
+                value={store.settings.dailyQuranGoal}
+                aria-label="Daily Qur'an goal in ayahs"
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (!Number.isNaN(val) && val > 0) {
+                    updateSettings((prev) => ({ ...prev, dailyQuranGoal: val }));
+                  }
+                }}
+                className="w-24 px-sm py-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-right text-light-on-surface dark:text-dark-on-surface"
+              />
+            </div>
+
+            <div className="py-md flex items-center justify-between gap-md border-b border-light-outline dark:border-dark-outline">
+              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+                Daily Dhikr goal
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={10000}
+                value={store.settings.dailyDhikrGoal}
+                aria-label="Daily Dhikr goal"
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (!Number.isNaN(val) && val > 0) {
+                    updateSettings((prev) => ({ ...prev, dailyDhikrGoal: val }));
+                  }
+                }}
+                className="w-24 px-sm py-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-right text-light-on-surface dark:text-dark-on-surface"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-md py-md border-b border-light-outline dark:border-dark-outline">
+              <div className="flex flex-col gap-xs">
+                <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+                  Dark theme
+                </span>
+                <span
+                  id="theme-desc"
+                  className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                >
+                  Deep olive night palette.
+                </span>
+              </div>
+              <ToggleSwitch
+                checked={store.settings.theme === "dark"}
+                ariaLabel="Dark theme"
+                ariaDescribedBy="theme-desc"
+                onToggle={() =>
+                  updateSettings((prev) => ({
+                    ...prev,
+                    theme: prev.theme === "dark" ? "light" : "dark",
+                  }))
+                }
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Account */}
+        <section aria-labelledby="account-heading" className="flex flex-col gap-sm pb-xl">
+          <h2
+            id="account-heading"
+            className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
+          >
+            Account &amp; Sync
+          </h2>
+          <form
+            onSubmit={handleSupabaseSignIn}
+            className="py-md flex flex-col sm:flex-row sm:items-center justify-between gap-md border-b border-light-outline dark:border-dark-outline"
+          >
+            <div className="flex flex-col gap-xs">
+              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+                Sync across devices
+              </span>
+              <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                {isSupabaseConfigured()
+                  ? "Supabase cloud sync connected."
+                  : "Local-first mode active (no account required)."}
+              </span>
+            </div>
+            <div className="flex items-center gap-sm">
+              <input
+                type="email"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                placeholder="you@example.com"
+                aria-label="Account email"
+                className="px-sm py-xs min-h-[40px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
+              />
+              <button
+                type="submit"
+                className="px-md py-xs min-h-[40px] rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
+              >
+                Save
+              </button>
+            </div>
+          </form>
+          {authMessage && (
+            <p className="font-label text-label-sm text-light-primary dark:text-dark-primary">
+              {authMessage}
+            </p>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}
