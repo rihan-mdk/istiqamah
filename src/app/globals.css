@@ -2,6 +2,46 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --background: #f1e8d8;
+  --foreground: #2f3523;
+  --card: #ede3d0;
+  --card-foreground: #2f3523;
+  --primary: #4a5233;
+  --primary-foreground: #efe6d2;
+  --secondary: #d9cdb5;
+  --secondary-foreground: #2f3523;
+  --muted: #ede3d0;
+  --muted-foreground: #4a5233;
+  --accent: #d9cdb5;
+  --accent-foreground: #2f3523;
+  --destructive: #93000a;
+  --destructive-foreground: #ffffff;
+  --border: #c9bfa3;
+  --input: #c9bfa3;
+  --ring: #4a5233;
+}
+
+.dark {
+  --background: #1b1c15;
+  --foreground: #efe6d2;
+  --card: #25271d;
+  --card-foreground: #efe6d2;
+  --primary: #a6af89;
+  --primary-foreground: #171e05;
+  --secondary: #343729;
+  --secondary-foreground: #efe6d2;
+  --muted: #25271d;
+  --muted-foreground: #c2cba3;
+  --accent: #343729;
+  --accent-foreground: #efe6d2;
+  --destructive: #93000a;
+  --destructive-foreground: #ffffff;
+  --border: #424a2c;
+  --input: #424a2c;
+  --ring: #a6af89;
+}
+
 .material-symbols-outlined {
   display: inline-block;
   width: 1em;

@@ -493,12 +493,20 @@ export default function SettingsPage() {
 
         {/* Account */}
         <section aria-labelledby="account-heading" className="flex flex-col gap-sm pb-xl">
-          <h2
-            id="account-heading"
-            className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
-          >
-            Account &amp; Sync
-          </h2>
+          <div className="flex items-center justify-between gap-md">
+            <h2
+              id="account-heading"
+              className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
+            >
+              Account &amp; Sync
+            </h2>
+            <Link
+              href="/login"
+              className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+            >
+              Open sign in page
+            </Link>
+          </div>
           <form
             onSubmit={handleSupabaseSignIn}
             className="py-md flex flex-col sm:flex-row sm:items-center justify-between gap-md border-b border-light-outline dark:border-dark-outline"

@@ -40,6 +40,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const dateLabel = hydrated ? getHeaderDateLabel(store.settings.showHijri) : "\u00A0";
   const methodAbbr = METHOD_ABBR[store.settings.calculationMethod] ?? "MWL";
 
+  if (pathname === "/login") {
+    return <>{children}</>;
+  }
+
   return (
     <div className="min-h-screen bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body">
       {/* Desktop Left Olive Rail */}
