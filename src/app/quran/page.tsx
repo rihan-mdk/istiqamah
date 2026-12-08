@@ -1,18 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useIstiqamah } from "@/context/IstiqamahContext";
-import { fetchSurahAyahs, SURAHS, type AyahItem } from "@/data/quran";
+import {
+  fetchSurahAyahs,
+  SURAHS,
+  toArabicIndicDigits,
+  TRANSLATION_EDITIONS,
+  type AyahItem,
+  type TranslationEdition,
+} from "@/data/quran";
 
-const PAGE_SIZE = 4;
+type ReadingMode = "verses" | "mushaf";
 
 export default function QuranPage() {
   const { store, setSelectedSurah, markAyahRead } = useIstiqamah();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [ayahs, setAyahs] = useState<AyahItem[]>([]);
+  const [ayahs, setAyahs] = useState<AyahItem[] | null>(null);
   const [loading, setLoading] = useState(true);
-  const [pageStartIdx, setPageStartIdx] = useState(0);
+  const [edition, setEdition] = useState<TranslationEdition>("sahih");
+  const [mode, setMode] = useState<ReadingMode>("verses");
+  const [largeArabic, setLargeArabic] = useState(false);
+  const [jumpAyah, setJumpAyah] = useState("");
 
   const activeSurah =
     SURAHS.find((s) => s.number === store.quran.lastSurah) ?? SURAHS[0];
@@ -28,27 +38,37 @@ export default function QuranPage() {
     );
   }, [searchQuery]);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadSurah = useCallback(async () => {
     setLoading(true);
-    fetchSurahAyahs(activeSurah.number).then((data) => {
-      if (cancelled) return;
-      setAyahs(data);
-      const targetIdx = data.findIndex(
-        (a) => a.numberInSurah >= store.quran.lastAyah
-      );
-      const safeIdx = targetIdx >= 0 ? Math.floor(targetIdx / PAGE_SIZE) * PAGE_SIZE : 0;
-      setPageStartIdx(safeIdx);
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeSurah.number]);
+    const data = await fetchSurahAyahs(activeSurah.number, edition);
+    setAyahs(data);
+    setLoading(false);
+  }, [activeSurah.number, edition]);
 
-  const visibleAyahs = ayahs.slice(pageStartIdx, pageStartIdx + PAGE_SIZE);
-  const firstVisible = visibleAyahs[0]?.numberInSurah ?? 1;
-  const lastVisible = visibleAyahs[visibleAyahs.length - 1]?.numberInSurah ?? firstVisible;
+  useEffect(() => {
+    loadSurah();
+  }, [loadSurah]);
+
+  const scrollToAyah = useCallback((ayahNum: number) => {
+    const el = document.getElementById(`ayah-${ayahNum}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, []);
+
+  const handleSelectSurah = (surahNumber: number) => {
+    setSelectedSurah(surahNumber);
+    setDrawerOpen(false);
+  };
+
+  const handleJumpSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const num = parseInt(jumpAyah, 10);
+    if (!Number.isNaN(num) && num >= 1 && num <= activeSurah.ayahsCount) {
+      scrollToAyah(num);
+      setJumpAyah("");
+    }
+  };
 
   const dailyGoal = Math.max(1, store.settings.dailyQuranGoal);
   const goalPct = Math.min(
@@ -56,40 +76,12 @@ export default function QuranPage() {
     Math.round((store.quran.todayReadAyahs / dailyGoal) * 100)
   );
 
-  const handleSelectSurah = (surahNumber: number) => {
-    setSelectedSurah(surahNumber);
-    setDrawerOpen(false);
-  };
+  const showBismillahHeader =
+    activeSurah.number !== 1 && activeSurah.number !== 9;
 
-  const handleContinueReading = () => {
-    const targetIdx = ayahs.findIndex(
-      (a) => a.numberInSurah >= store.quran.lastAyah
-    );
-    if (targetIdx >= 0) {
-      setPageStartIdx(Math.floor(targetIdx / PAGE_SIZE) * PAGE_SIZE);
-    }
-  };
-
-  const handleNextPage = () => {
-    if (pageStartIdx + PAGE_SIZE < ayahs.length) {
-      setPageStartIdx(pageStartIdx + PAGE_SIZE);
-    }
-  };
-
-  const handlePrevPage = () => {
-    if (pageStartIdx - PAGE_SIZE >= 0) {
-      setPageStartIdx(pageStartIdx - PAGE_SIZE);
-    }
-  };
-
-  const handleMarkNextRead = () => {
-    const nextAyahNum = Math.min(activeSurah.ayahsCount, store.quran.lastAyah + 1);
-    markAyahRead(activeSurah.number, nextAyahNum);
-    const idx = ayahs.findIndex((a) => a.numberInSurah === nextAyahNum);
-    if (idx >= 0 && (idx < pageStartIdx || idx >= pageStartIdx + PAGE_SIZE)) {
-      setPageStartIdx(Math.floor(idx / PAGE_SIZE) * PAGE_SIZE);
-    }
-  };
+  const arabicTextSize = largeArabic
+    ? "text-[28px] sm:text-[32px]"
+    : "text-[22px] sm:text-[26px]";
 
   return (
     <div className="max-w-4xl mx-auto px-lg pt-lg flex flex-col gap-xl">
@@ -121,7 +113,7 @@ export default function QuranPage() {
         aria-labelledby="quran-summary-heading"
         className="flex flex-col gap-md pb-lg border-b border-light-outline dark:border-dark-outline"
       >
-        <div className="flex items-baseline justify-between gap-md">
+        <div className="flex flex-wrap items-baseline justify-between gap-md">
           <div className="flex flex-col gap-xs">
             <span
               id="quran-summary-heading"
@@ -139,8 +131,8 @@ export default function QuranPage() {
             </span>
             <button
               type="button"
-              onClick={handleContinueReading}
-              className="hidden sm:inline-flex items-center gap-xs font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+              onClick={() => scrollToAyah(store.quran.lastAyah)}
+              className="inline-flex items-center gap-xs font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
             >
               Continue Reading
             </button>
@@ -167,7 +159,7 @@ export default function QuranPage() {
         <aside
           className={`${
             drawerOpen ? "flex" : "hidden"
-          } lg:flex lg:col-span-4 flex-col gap-sm pb-lg lg:pb-0 border-b lg:border-b-0 border-light-outline dark:border-dark-outline`}
+          } lg:flex lg:col-span-4 lg:sticky lg:top-lg flex-col gap-sm pb-lg lg:pb-0 border-b lg:border-b-0 border-light-outline dark:border-dark-outline`}
         >
           <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted">
             Select Surah
@@ -180,7 +172,7 @@ export default function QuranPage() {
             aria-label="Search Surahs"
             className="w-full px-md py-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-muted/70 focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
           />
-          <ul className="divide-y divide-light-outline dark:divide-dark-outline max-h-[420px] overflow-y-auto pr-xs">
+          <ul className="divide-y divide-light-outline dark:divide-dark-outline max-h-[460px] overflow-y-auto pr-xs">
             {filteredSurahs.map((surah) => {
               const isSelected = surah.number === activeSurah.number;
               return (
@@ -224,11 +216,12 @@ export default function QuranPage() {
           </ul>
         </aside>
 
-        {/* Minimal Reading Interface */}
+        {/* Scrollable Mushaf / Verse Reading Page */}
         <section
           aria-labelledby="reading-view-heading"
-          className="lg:col-span-8 flex flex-col gap-xl"
+          className="lg:col-span-8 flex flex-col gap-lg"
         >
+          {/* Surah Header */}
           <div className="flex items-center justify-between pb-md border-b border-light-outline dark:border-dark-outline">
             <div className="flex flex-col gap-xs">
               <h2
@@ -238,8 +231,7 @@ export default function QuranPage() {
                 Surah {activeSurah.name}
               </h2>
               <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                {activeSurah.revelationType} · Ayahs {firstVisible}–{lastVisible} of{" "}
-                {activeSurah.ayahsCount}
+                {activeSurah.revelationType} · {activeSurah.ayahsCount} Ayahs
               </span>
             </div>
             <span
@@ -251,18 +243,154 @@ export default function QuranPage() {
             </span>
           </div>
 
+          {/* Reading Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-sm pb-md border-b border-light-outline dark:border-dark-outline">
+            <div className="flex items-center gap-xs" role="group" aria-label="Reading layout">
+              <button
+                type="button"
+                onClick={() => setMode("verses")}
+                className={`px-sm py-xs min-h-[36px] rounded font-label text-label-sm transition-colors duration-state-change ease-state-change ${
+                  mode === "verses"
+                    ? "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary"
+                    : "bg-light-surface-tint dark:bg-dark-surface-tint text-light-on-surface-tint dark:text-dark-on-surface-tint"
+                }`}
+              >
+                Verse by Verse
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("mushaf")}
+                className={`px-sm py-xs min-h-[36px] rounded font-label text-label-sm transition-colors duration-state-change ease-state-change ${
+                  mode === "mushaf"
+                    ? "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary"
+                    : "bg-light-surface-tint dark:bg-dark-surface-tint text-light-on-surface-tint dark:text-dark-on-surface-tint"
+                }`}
+              >
+                Mushaf Page
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-sm">
+              <select
+                aria-label="Translation edition"
+                value={edition}
+                onChange={(e) => setEdition(e.target.value as TranslationEdition)}
+                className="px-sm py-xs min-h-[36px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
+              >
+                {Object.entries(TRANSLATION_EDITIONS).map(([key, item]) => (
+                  <option key={key} value={key}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setLargeArabic((v) => !v)}
+                aria-pressed={largeArabic}
+                className="px-sm py-xs min-h-[36px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
+              >
+                {largeArabic ? "A-" : "A+"}
+              </button>
+
+              <form onSubmit={handleJumpSubmit} className="flex items-center gap-xs">
+                <input
+                  type="number"
+                  min={1}
+                  max={activeSurah.ayahsCount}
+                  value={jumpAyah}
+                  onChange={(e) => setJumpAyah(e.target.value)}
+                  placeholder="Ayah #"
+                  aria-label="Jump to Ayah number"
+                  className="w-20 px-xs py-xs min-h-[36px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-mono text-label-sm text-light-on-surface dark:text-dark-on-surface"
+                />
+              </form>
+            </div>
+          </div>
+
+          {/* Bismillah Header (Surahs 2–8, 10–114) */}
+          {showBismillahHeader && (
+            <div className="py-md text-center border-b border-light-outline/60 dark:border-dark-outline/60">
+              <p
+                className="font-arabic text-[24px] sm:text-[28px] text-light-primary dark:text-dark-primary"
+                lang="ar"
+                dir="rtl"
+              >
+                بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
+              </p>
+            </div>
+          )}
+
+          {/* Surah Body */}
           {loading ? (
             <div className="py-xl text-center font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
               Loading Surah {activeSurah.name}...
             </div>
+          ) : ayahs === null ? (
+            <div className="py-xl flex flex-col items-center gap-md text-center">
+              <p className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                Unable to load Surah {activeSurah.name} while offline. Please check your connection and try again.
+              </p>
+              <button
+                type="button"
+                onClick={loadSurah}
+                className="px-lg py-sm min-h-[44px] rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg"
+              >
+                Retry
+              </button>
+            </div>
+          ) : mode === "mushaf" ? (
+            /* Mushaf Continuous Page Flow */
+            <div className="bg-light-surface-container/60 dark:bg-dark-surface-container/60 rounded-md p-lg border border-light-outline dark:border-dark-outline">
+              <div
+                dir="rtl"
+                lang="ar"
+                className={`font-arabic ${arabicTextSize} text-light-on-surface dark:text-dark-on-surface text-justify leading-[2.4]`}
+              >
+                {ayahs.map((ayah) => {
+                  const isBookmarked = ayah.numberInSurah === store.quran.lastAyah;
+                  return (
+                    <span
+                      key={ayah.numberInSurah}
+                      id={`ayah-${ayah.numberInSurah}`}
+                      className={
+                        isBookmarked
+                          ? "bg-light-primary/15 dark:bg-dark-primary/20 rounded px-xs"
+                          : undefined
+                      }
+                    >
+                      {ayah.arabic}{" "}
+                      <button
+                        type="button"
+                        onClick={() => markAyahRead(activeSurah.number, ayah.numberInSurah)}
+                        title={`Mark Ayah ${ayah.numberInSurah} as read`}
+                        aria-label={`Mark Ayah ${ayah.numberInSurah} as read`}
+                        className={`inline-flex items-center justify-center mx-1 font-arabic text-[0.82em] transition-colors ${
+                          isBookmarked
+                            ? "text-light-primary dark:text-dark-primary font-bold"
+                            : "text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-primary dark:hover:text-dark-primary"
+                        }`}
+                      >
+                        ﴿{toArabicIndicDigits(ayah.numberInSurah)}﴾
+                      </button>{" "}
+                    </span>
+                  );
+                })}
+              </div>
+              <p className="mt-lg pt-md border-t border-light-outline dark:border-dark-outline font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                Tap any verse marker ﴿١﴾ to bookmark and count it toward your daily reading goal.
+              </p>
+            </div>
           ) : (
-            <div className="flex flex-col gap-xl">
-              {visibleAyahs.map((ayah) => {
+            /* Scrollable Verse-by-Verse Flow */
+            <div className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
+              {ayahs.map((ayah) => {
                 const isBookmarked = ayah.numberInSurah === store.quran.lastAyah;
                 return (
                   <article
                     key={ayah.numberInSurah}
-                    className="flex flex-col gap-md pb-lg border-b border-light-outline dark:border-dark-outline"
+                    id={`ayah-${ayah.numberInSurah}`}
+                    className="py-lg flex flex-col gap-md"
                   >
                     <div className="flex items-center justify-between">
                       <span
@@ -282,6 +410,9 @@ export default function QuranPage() {
                         aria-label={`Bookmark Ayah ${ayah.numberInSurah} as last read`}
                         className="inline-flex items-center gap-xs px-sm py-xs rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change"
                       >
+                        <span className="font-label text-label-sm">
+                          {isBookmarked ? "Saved" : "Mark read"}
+                        </span>
                         <span
                           className="material-symbols-outlined text-[20px]"
                           style={
@@ -295,11 +426,14 @@ export default function QuranPage() {
                     </div>
 
                     <p
-                      className="font-arabic text-headline-md text-light-on-surface dark:text-dark-on-surface text-right leading-[2.1]"
+                      className={`font-arabic ${arabicTextSize} text-light-on-surface dark:text-dark-on-surface text-right leading-[2.3]`}
                       lang="ar"
                       dir="rtl"
                     >
-                      {ayah.arabic}
+                      {ayah.arabic}{" "}
+                      <span className="text-light-primary dark:text-dark-primary text-[0.85em]">
+                        ﴿{toArabicIndicDigits(ayah.numberInSurah)}﴾
+                      </span>
                     </p>
                     <p className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface max-w-prose text-pretty">
                       {ayah.translation}
@@ -309,44 +443,6 @@ export default function QuranPage() {
               })}
             </div>
           )}
-
-          {/* Reading Controls */}
-          <div className="flex items-center justify-between gap-md">
-            <button
-              type="button"
-              onClick={handlePrevPage}
-              disabled={pageStartIdx === 0}
-              className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[44px] rounded bg-light-surface-tint dark:bg-dark-surface-tint text-light-on-surface-tint dark:text-dark-on-surface-tint hover:bg-light-outline dark:hover:bg-dark-outline disabled:opacity-40 transition-colors duration-state-change ease-state-change"
-            >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                chevron_left
-              </span>
-              <span className="font-label text-label-lg">Previous</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleMarkNextRead}
-              className="inline-flex items-center justify-center gap-xs px-lg py-sm min-h-[44px] rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-light-nav-active dark:hover:bg-dark-nav-active transition-colors duration-state-change ease-state-change"
-            >
-              <span className="font-label text-label-lg">Mark Ayah Read</span>
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                chevron_right
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleNextPage}
-              disabled={pageStartIdx + PAGE_SIZE >= ayahs.length}
-              className="inline-flex items-center justify-center gap-xs px-md py-sm min-h-[44px] rounded bg-light-surface-tint dark:bg-dark-surface-tint text-light-on-surface-tint dark:text-dark-on-surface-tint hover:bg-light-outline dark:hover:bg-dark-outline disabled:opacity-40 transition-colors duration-state-change ease-state-change"
-            >
-              <span className="font-label text-label-lg">Next</span>
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                chevron_right
-              </span>
-            </button>
-          </div>
         </section>
       </main>
     </div>

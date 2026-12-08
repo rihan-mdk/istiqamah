@@ -167,8 +167,49 @@ export const FALLBACK_SURAH_AYAHS: Record<number, AyahItem[]> = {
   ],
 };
 
-export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> {
-  const cacheKey = `istiqamah-surah-${surahNumber}`;
+export type TranslationEdition = "sahih" | "khattab";
+
+export const TRANSLATION_EDITIONS: Record<
+  TranslationEdition,
+  { id: number; label: string }
+> = {
+  sahih: { id: 20, label: "Sahih International" },
+  khattab: { id: 131, label: "The Clear Quran (Dr. Mustafa Khattab)" },
+};
+
+export function toArabicIndicDigits(num: number): string {
+  const digits = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
+  return String(num)
+    .split("")
+    .map((d) => digits[Number(d)] ?? d)
+    .join("");
+}
+
+function cleanTranslationText(raw: string): string {
+  return raw
+    .replace(/<sup[^>]*>.*?<\/sup>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const BISMILLAH_PREFIX = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ";
+
+function stripLeadingBismillah(text: string, surahNumber: number, ayahNum: number): string {
+  if (surahNumber === 1 || ayahNum !== 1) return text;
+  if (text.startsWith(BISMILLAH_PREFIX)) {
+    return text.slice(BISMILLAH_PREFIX.length).trim();
+  }
+  return text;
+}
+
+export async function fetchSurahAyahs(
+  surahNumber: number,
+  edition: TranslationEdition = "sahih"
+): Promise<AyahItem[] | null> {
+  const translationId = TRANSLATION_EDITIONS[edition].id;
+  const cacheKey = `istiqamah-quran-v2-${surahNumber}-${translationId}`;
+
   if (typeof window !== "undefined") {
     try {
       const cached = localStorage.getItem(cacheKey);
@@ -183,32 +224,43 @@ export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> 
 
   try {
     const res = await fetch(
-      `https://api.alquran.cloud/v1/surah/${surahNumber}/editions/quran-uthmani,en.sahih`
+      `https://api.quran.com/api/v4/verses/by_chapter/${surahNumber}?language=en&words=false&translations=${translationId}&fields=text_uthmani&per_page=300`
     );
     if (!res.ok) throw new Error("Failed to fetch surah");
     const json = await res.json();
-    const arabicAyahs = json?.data?.[0]?.ayahs ?? [];
-    const englishAyahs = json?.data?.[1]?.ayahs ?? [];
+    const verses = json?.verses ?? [];
 
-    const combined: AyahItem[] = arabicAyahs.map(
-      (a: { numberInSurah: number; text: string }, idx: number) => ({
-        numberInSurah: a.numberInSurah,
-        arabic: a.text,
-        translation: englishAyahs[idx]?.text ?? "",
-      })
+    const combined: AyahItem[] = verses.map(
+      (v: {
+        verse_number: number;
+        verse_key?: string;
+        text_uthmani: string;
+        translations?: Array<{ text: string }>;
+      }) => {
+        const numInSurah = v.verse_key
+          ? Number(v.verse_key.split(":")[1])
+          : v.verse_number;
+        return {
+          numberInSurah: numInSurah,
+          arabic: stripLeadingBismillah(v.text_uthmani ?? "", surahNumber, numInSurah),
+          translation: cleanTranslationText(v.translations?.[0]?.text ?? ""),
+        };
+      }
     );
 
-    if (combined.length > 0 && typeof window !== "undefined") {
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify(combined));
-      } catch {
-        // ignore storage quota errors
+    if (combined.length > 0) {
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(combined));
+        } catch {
+          // ignore storage quota errors
+        }
       }
+      return combined;
     }
-    if (combined.length > 0) return combined;
   } catch {
-    // fall back to built-in verified ayahs if offline
+    // fall back to built-in verified ayahs only if we have that exact surah
   }
 
-  return FALLBACK_SURAH_AYAHS[surahNumber] ?? FALLBACK_SURAH_AYAHS[1];
+  return FALLBACK_SURAH_AYAHS[surahNumber] ?? null;
 }

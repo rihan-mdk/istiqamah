@@ -35,7 +35,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <link
-          href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cormorant+Garamond:wght@500;600&family=PT+Sans:wght@400;700&family=PT+Mono:wght@400;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Cormorant+Garamond:wght@500;600&family=PT+Sans:wght@400;700&family=PT+Mono:wght@400;700&display=swap"
           rel="stylesheet"
         />
         <link
