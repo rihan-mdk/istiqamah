@@ -73,13 +73,15 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
       store.settings.calculationMethod,
       store.settings.madhab,
       store.settings.adjustments,
-      now
+      now,
+      store.settings.customPrayerTimes
     );
   }, [
     store.settings.location,
     store.settings.calculationMethod,
     store.settings.madhab,
     store.settings.adjustments,
+    store.settings.customPrayerTimes,
     now,
   ]);
 

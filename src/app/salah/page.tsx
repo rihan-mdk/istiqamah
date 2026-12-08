@@ -1,19 +1,49 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useIstiqamah } from "@/context/IstiqamahContext";
 import { CALCULATION_METHOD_LABELS } from "@/lib/prayer";
 import { getTodayKey } from "@/lib/hijri";
 import { countCompletedPrayers } from "@/lib/storage";
+import type { PrayerName } from "@/types/istiqamah";
 
 export default function SalahPage() {
-  const { store, schedule, togglePrayer } = useIstiqamah();
+  const { store, schedule, togglePrayer, updateSettings } = useIstiqamah();
+  const [editingTimes, setEditingTimes] = useState(false);
+
   const today = getTodayKey();
   const todayLog = store.prayerLogs[today];
   const completedCount = countCompletedPrayers(todayLog);
   const progressPct = Math.round((completedCount / 5) * 100);
   const methodLabel =
     CALCULATION_METHOD_LABELS[store.settings.calculationMethod] ?? "Muslim World League";
+
+  const hasAnyCustom = Object.values(store.settings.customPrayerTimes ?? {}).some(
+    Boolean
+  );
+
+  const handleSetCustomTime = (prayer: PrayerName, value: string) => {
+    updateSettings((prev) => {
+      const nextCustom = { ...(prev.customPrayerTimes ?? {}) };
+      if (!value) {
+        delete nextCustom[prayer];
+      } else {
+        nextCustom[prayer] = value;
+      }
+      return {
+        ...prev,
+        customPrayerTimes: nextCustom,
+      };
+    });
+  };
+
+  const handleResetAllCustom = () => {
+    updateSettings((prev) => ({
+      ...prev,
+      customPrayerTimes: {},
+    }));
+  };
 
   return (
     <div className="max-w-4xl mx-auto px-lg pt-lg flex flex-col gap-xl">
@@ -94,15 +124,38 @@ export default function SalahPage() {
 
         {/* Five Daily Prayers List */}
         <section aria-labelledby="prayer-list-heading" className="lg:col-span-7 flex flex-col gap-sm">
-          <h2
-            id="prayer-list-heading"
-            className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
-          >
-            Today&apos;s Prayers
-          </h2>
+          <div className="flex items-center justify-between gap-md">
+            <h2
+              id="prayer-list-heading"
+              className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
+            >
+              Today&apos;s Prayers
+            </h2>
+            <div className="flex items-center gap-md">
+              {hasAnyCustom && (
+                <button
+                  type="button"
+                  onClick={handleResetAllCustom}
+                  className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+                >
+                  Reset to auto
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setEditingTimes((v) => !v)}
+                aria-expanded={editingTimes}
+                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+              >
+                {editingTimes ? "Done" : "Custom times"}
+              </button>
+            </div>
+          </div>
+
           <ul className="divide-y divide-light-outline dark:divide-dark-outline">
             {schedule.prayers.map((prayer) => {
               const isDone = Boolean(todayLog?.completed[prayer.name]);
+              const customVal = store.settings.customPrayerTimes?.[prayer.name] ?? "";
               return (
                 <li
                   key={prayer.name}
@@ -122,16 +175,45 @@ export default function SalahPage() {
                           Next
                         </span>
                       )}
+                      {prayer.isCustom && (
+                        <span className="font-label text-label-sm text-light-primary dark:text-dark-primary">
+                          Custom
+                        </span>
+                      )}
                     </div>
-                    <span
-                      className={`font-mono text-mono-md tabular-nums ${
-                        prayer.isNext
-                          ? "text-light-primary dark:text-dark-primary"
-                          : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
-                      }`}
-                    >
-                      {prayer.formattedTime}
-                    </span>
+
+                    {editingTimes ? (
+                      <div className="flex items-center gap-sm pt-xs">
+                        <input
+                          type="time"
+                          value={customVal || prayer.formattedTime}
+                          aria-label={`Custom time for ${prayer.name}`}
+                          onChange={(e) =>
+                            handleSetCustomTime(prayer.name, e.target.value)
+                          }
+                          className="px-sm py-xs min-h-[36px] rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"
+                        />
+                        {prayer.isCustom && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetCustomTime(prayer.name, "")}
+                            className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:underline"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <span
+                        className={`font-mono text-mono-md tabular-nums ${
+                          prayer.isNext
+                            ? "text-light-primary dark:text-dark-primary"
+                            : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                        }`}
+                      >
+                        {prayer.formattedTime}
+                      </span>
+                    )}
                   </div>
 
                   <button

@@ -39,6 +39,7 @@ export function getDefaultSettings(): UserSettings {
       maghrib: 0,
       isha: 0,
     },
+    customPrayerTimes: {},
     showHijri: true,
     theme: "light",
     dailyQuranGoal: 20,
@@ -180,6 +181,10 @@ export function loadStore(): IstiqamahStore {
         adjustments: {
           ...defaults.settings.adjustments,
           ...(parsed.settings?.adjustments ?? {}),
+        },
+        customPrayerTimes: {
+          ...defaults.settings.customPrayerTimes,
+          ...(parsed.settings?.customPrayerTimes ?? {}),
         },
         reminders: parsed.settings?.reminders?.length
           ? parsed.settings.reminders

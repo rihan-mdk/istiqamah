@@ -114,6 +114,7 @@ export interface UserSettings {
   calculationMethod: CalculationMethodKey;
   madhab: MadhabKey;
   adjustments: PrayerAdjustments;
+  customPrayerTimes: Partial<Record<PrayerName, string>>;
   showHijri: boolean;
   theme: "light" | "dark";
   dailyQuranGoal: number;

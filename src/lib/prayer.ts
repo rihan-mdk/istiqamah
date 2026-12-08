@@ -3,7 +3,6 @@ import {
   CalculationParameters,
   Coordinates,
   Madhab,
-  Prayer,
   PrayerTimes,
 } from "adhan";
 import type {
@@ -64,6 +63,7 @@ export interface ComputedPrayerItem {
   formattedTime: string;
   isNext: boolean;
   isPassed: boolean;
+  isCustom: boolean;
 }
 
 export interface ComputedPrayerSchedule {
@@ -72,6 +72,17 @@ export interface ComputedPrayerSchedule {
   nextPrayerTime: Date;
   nextPrayerFormatted: string;
   countdown: string;
+}
+
+function parseTimeOnDate(baseDate: Date, hhmm: string): Date | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  const d = new Date(baseDate);
+  d.setHours(hours, minutes, 0, 0);
+  return d;
 }
 
 export function formatTime24(date: Date): string {
@@ -95,47 +106,57 @@ export function computePrayerSchedule(
   method: CalculationMethodKey,
   madhab: MadhabKey,
   adjustments: PrayerAdjustments,
-  now = new Date()
+  now = new Date(),
+  customPrayerTimes?: Partial<Record<PrayerName, string>>
 ): ComputedPrayerSchedule {
   const coords = new Coordinates(location.latitude, location.longitude);
   const params = getMethodParams(method, madhab, adjustments);
   const times = new PrayerTimes(coords, now, params);
 
-  const ordered: { name: PrayerName; prayer: (typeof Prayer)[keyof typeof Prayer]; time: Date }[] = [
-    { name: "Fajr", prayer: Prayer.Fajr, time: times.fajr },
-    { name: "Dhuhr", prayer: Prayer.Dhuhr, time: times.dhuhr },
-    { name: "Asr", prayer: Prayer.Asr, time: times.asr },
-    { name: "Maghrib", prayer: Prayer.Maghrib, time: times.maghrib },
-    { name: "Isha", prayer: Prayer.Isha, time: times.isha },
+  const baseOrdered: { name: PrayerName; time: Date }[] = [
+    { name: "Fajr", time: times.fajr },
+    { name: "Dhuhr", time: times.dhuhr },
+    { name: "Asr", time: times.asr },
+    { name: "Maghrib", time: times.maghrib },
+    { name: "Isha", time: times.isha },
   ];
 
-  const next = times.nextPrayer(now);
-  let nextPrayerName: PrayerName = "Fajr";
+  const ordered = baseOrdered.map((item) => {
+    const customStr = customPrayerTimes?.[item.name];
+    const customDate = customStr ? parseTimeOnDate(now, customStr) : null;
+    return {
+      name: item.name,
+      time: customDate ?? item.time,
+      isCustom: Boolean(customDate),
+    };
+  });
+
+  const upcomingToday = ordered.find((item) => item.time.getTime() > now.getTime());
+
+  let nextPrayerName: PrayerName;
   let nextPrayerTime: Date;
 
-  if (next === Prayer.None || next === Prayer.Sunrise) {
-    if (next === Prayer.Sunrise) {
-      nextPrayerName = "Dhuhr";
-      nextPrayerTime = times.dhuhr;
-    } else {
-      const tomorrow = new Date(now);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const tomorrowTimes = new PrayerTimes(coords, tomorrow, params);
-      nextPrayerName = "Fajr";
-      nextPrayerTime = tomorrowTimes.fajr;
-    }
+  if (upcomingToday) {
+    nextPrayerName = upcomingToday.name;
+    nextPrayerTime = upcomingToday.time;
   } else {
-    const found = ordered.find((p) => p.prayer === next);
-    nextPrayerName = found ? found.name : "Fajr";
-    nextPrayerTime = found ? found.time : times.fajr;
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowTimes = new PrayerTimes(coords, tomorrow, params);
+    const customFajr = customPrayerTimes?.Fajr
+      ? parseTimeOnDate(tomorrow, customPrayerTimes.Fajr)
+      : null;
+    nextPrayerName = "Fajr";
+    nextPrayerTime = customFajr ?? tomorrowTimes.fajr;
   }
 
   const prayers: ComputedPrayerItem[] = ordered.map((item) => ({
     name: item.name,
     time: item.time,
     formattedTime: formatTime24(item.time),
-    isNext: item.name === nextPrayerName && item.time.getTime() >= now.getTime(),
-    isPassed: item.time.getTime() < now.getTime(),
+    isNext: item.name === nextPrayerName && item.time.getTime() > now.getTime(),
+    isPassed: item.time.getTime() <= now.getTime(),
+    isCustom: item.isCustom,
   }));
 
   return {
