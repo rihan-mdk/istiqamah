@@ -52,12 +52,18 @@ export function SplashOverlay() {
         exiting ? "opacity-0 pointer-events-none" : "opacity-100"
       }`}
     >
-      {/* Background image (prayer mat & pearl tasbih) */}
+      {/* Background image: portrait for mobile, landscape for desktop */}
       <img
-        src="/images/splash-bg.jpg"
+        src="/images/splash-bg-mobile.jpg"
         alt=""
         aria-hidden="true"
-        className="absolute inset-0 h-full w-full object-cover object-center"
+        className="md:hidden absolute inset-0 h-full w-full object-cover object-center"
+      />
+      <img
+        src="/images/splash-bg-desktop.jpg"
+        alt=""
+        aria-hidden="true"
+        className="hidden md:block absolute inset-0 h-full w-full object-cover object-center"
       />
       {/* Subtle warm cream scrim for serene contrast */}
       <div

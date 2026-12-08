@@ -9,7 +9,8 @@ const SHELL_ASSETS = [
   "/settings",
   "/manifest.json",
   "/images/istiqamah-logo.png",
-  "/images/splash-bg.jpg",
+  "/images/splash-bg-mobile.jpg",
+  "/images/splash-bg-desktop.jpg",
   "/icons/icon-192.png",
   "/icons/icon-512.png"
 ];
