@@ -41,11 +41,12 @@ const IstiqamahContext = createContext<IstiqamahContextValue | null>(null);
 export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
   const [store, setStore] = useState<IstiqamahStore>(() => getDefaultStore());
   const [hydrated, setHydrated] = useState(false);
-  const [now, setNow] = useState<Date>(() => new Date());
+  const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
     const loaded = loadStore();
     setStore(loaded);
+    setNow(new Date());
     setHydrated(true);
 
     const isDark = loaded.settings.theme === "dark";
@@ -68,6 +69,24 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const schedule = useMemo(() => {
+    if (!now) {
+      return {
+        prayers: (["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as PrayerName[]).map(
+          (name) => ({
+            name,
+            time: new Date(0),
+            formattedTime: "--:--",
+            isNext: false,
+            isPassed: false,
+            isCustom: false,
+          })
+        ),
+        nextPrayerName: "Fajr" as PrayerName,
+        nextPrayerTime: new Date(0),
+        nextPrayerFormatted: "--:--",
+        countdown: "--:--:--",
+      };
+    }
     return computePrayerSchedule(
       store.settings.location,
       store.settings.calculationMethod,

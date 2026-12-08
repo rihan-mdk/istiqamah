@@ -10,13 +10,13 @@ import { DHIKR_PRESETS } from "@/data/dhikr";
 import { MORNING_ADHKAR } from "@/data/adhkar";
 
 export default function HomePage() {
-  const { store, schedule } = useIstiqamah();
+  const { store, hydrated, schedule } = useIstiqamah();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const today = getTodayKey();
   const todayLog = store.prayerLogs[today];
   const prayedCount = countCompletedPrayers(todayLog);
-  const dateLabel = getHeaderDateLabel(store.settings.showHijri);
+  const dateLabel = hydrated ? getHeaderDateLabel(store.settings.showHijri) : "\u00A0";
 
   const currentSurah =
     SURAHS.find((s) => s.number === store.quran.lastSurah) ?? SURAHS[0];

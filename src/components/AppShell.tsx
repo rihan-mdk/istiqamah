@@ -36,8 +36,8 @@ const METHOD_ABBR: Record<string, string> = {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { store } = useIstiqamah();
-  const dateLabel = getHeaderDateLabel(store.settings.showHijri);
+  const { store, hydrated } = useIstiqamah();
+  const dateLabel = hydrated ? getHeaderDateLabel(store.settings.showHijri) : "\u00A0";
   const methodAbbr = METHOD_ABBR[store.settings.calculationMethod] ?? "MWL";
 
   return (
