@@ -80,18 +80,15 @@ export function SplashOverlay() {
         <img
           src="/images/istiqamah-logo.png"
           alt="Istiqamah"
-          className="h-[130px] sm:h-[160px] w-auto object-contain drop-shadow-[0_2px_12px_rgba(241,232,216,0.85)]"
+          className="h-[160px] sm:h-[200px] w-auto object-contain drop-shadow-[0_2px_12px_rgba(241,232,216,0.85)]"
         />
 
         <button
           type="button"
           onClick={handleContinue}
-          className="inline-flex items-center justify-center gap-sm px-xl py-sm min-h-[44px] rounded-[2px] bg-light-primary text-light-on-primary hover:bg-light-primary-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change"
+          className="inline-flex items-center justify-center min-w-[240px] sm:min-w-[280px] px-2xl py-sm min-h-[44px] rounded-[2px] bg-light-primary text-light-on-primary hover:bg-light-primary-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change"
         >
-          <span className="font-label text-label-lg">to continue</span>
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-            arrow_forward
-          </span>
+          <span className="font-label text-label-lg">Continue</span>
         </button>
       </div>
     </div>
