@@ -69,17 +69,54 @@ export default function SettingsPage() {
     }
     setGeoStatus("Detecting location...");
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        let city = "Local Area";
+        let country = "Detected";
+
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10`
+          );
+          if (res.ok) {
+            const data = await res.json();
+            const addr = data?.address ?? {};
+            city =
+              addr.city ||
+              addr.town ||
+              addr.village ||
+              addr.municipality ||
+              addr.state_district ||
+              addr.state ||
+              city;
+            country = addr.country || country;
+          }
+        } catch {
+          // fallback to nearest known preset city if offline
+          let best = PRESET_LOCATIONS[0];
+          let bestDist = Infinity;
+          for (const loc of PRESET_LOCATIONS) {
+            const d = Math.hypot(loc.latitude - lat, loc.longitude - lon);
+            if (d < bestDist) {
+              bestDist = d;
+              best = loc;
+            }
+          }
+          city = `Near ${best.city}`;
+          country = best.country;
+        }
+
         updateSettings((prev) => ({
           ...prev,
           location: {
-            city: "Current Location",
-            country: `${pos.coords.latitude.toFixed(2)}°, ${pos.coords.longitude.toFixed(2)}°`,
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
+            city,
+            country,
+            latitude: lat,
+            longitude: lon,
           },
         }));
-        setGeoStatus("Updated to your current coordinates.");
+        setGeoStatus(`Updated to ${city}, ${country}.`);
       },
       () => {
         setGeoStatus("Location access denied or unavailable.");
@@ -213,7 +250,11 @@ export default function SettingsPage() {
                   ))}
                   {!PRESET_LOCATIONS.some(
                     (l) => l.city === store.settings.location.city
-                  ) && <option value="custom">Current Coordinates</option>}
+                  ) && (
+                    <option value="custom">
+                      {store.settings.location.city}, {store.settings.location.country}
+                    </option>
+                  )}
                 </select>
                 <button
                   type="button"

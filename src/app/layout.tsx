@@ -3,6 +3,7 @@ import "./globals.css";
 import { IstiqamahProvider } from "@/context/IstiqamahContext";
 import { AppShell } from "@/components/AppShell";
 import { SplashOverlay } from "@/components/SplashOverlay";
+import { SourceCardsOverlay } from "@/components/SourceCardsOverlay";
 
 export const metadata: Metadata = {
   title: "Istiqamah — Personal Deen Companion",
@@ -50,6 +51,7 @@ export default function RootLayout({
       </head>
       <body className="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
         <SplashOverlay />
+        <SourceCardsOverlay />
         <IstiqamahProvider>
           <AppShell>{children}</AppShell>
         </IstiqamahProvider>

@@ -10,6 +10,7 @@ export function SplashOverlay() {
   useEffect(() => {
     try {
       if (sessionStorage.getItem("istiqamah-splash-shown") === "1") {
+        window.dispatchEvent(new Event("istiqamah:splash-closed"));
         return;
       }
     } catch {
@@ -34,7 +35,10 @@ export function SplashOverlay() {
       // ignore sessionStorage errors
     }
     setExiting(true);
-    window.setTimeout(() => setVisible(false), 350);
+    window.setTimeout(() => {
+      setVisible(false);
+      window.dispatchEvent(new Event("istiqamah:splash-closed"));
+    }, 350);
   };
 
   if (!visible) return null;
@@ -61,32 +65,30 @@ export function SplashOverlay() {
         aria-hidden="true"
         className="hidden md:block absolute inset-0 h-full w-full object-cover object-center"
       />
-      {/* Subtle warm cream scrim for serene contrast */}
+      {/* Subtle warm scrim for serene contrast */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-light-surface/35 backdrop-blur-[1px]"
+        className="absolute inset-0 bg-light-surface/25"
       />
 
-      {/* Smoothly fading-in Istiqamah logo + Continue button */}
+      {/* Smoothly fading-in transparent Istiqamah logo + Continue button */}
       <div
         className={`relative z-10 flex flex-col items-center justify-center gap-lg px-lg transition-all duration-1000 ease-out ${
           logoVisible ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-2 scale-95"
         }`}
       >
-        <div className="rounded-md bg-light-surface/88 px-xl py-lg border border-light-outline/60">
-          <img
-            src="/images/istiqamah-logo.png"
-            alt="Istiqamah"
-            className="h-[110px] sm:h-[130px] w-auto object-contain"
-          />
-        </div>
+        <img
+          src="/images/istiqamah-logo.png"
+          alt="Istiqamah"
+          className="h-[130px] sm:h-[160px] w-auto object-contain drop-shadow-[0_2px_12px_rgba(241,232,216,0.85)]"
+        />
 
         <button
           type="button"
           onClick={handleContinue}
-          className="inline-flex items-center justify-center gap-sm px-xl py-sm min-h-[44px] rounded bg-light-primary text-light-on-primary hover:bg-light-primary-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change"
+          className="inline-flex items-center justify-center gap-sm px-xl py-sm min-h-[44px] rounded-[2px] bg-light-primary text-light-on-primary hover:bg-light-primary-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change"
         >
-          <span className="font-label text-label-lg">Continue</span>
+          <span className="font-label text-label-lg">to continue</span>
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
             arrow_forward
           </span>
