@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useIstiqamah } from "@/context/IstiqamahContext";
 import { getHeaderDateLabel, getTodayKey } from "@/lib/hijri";
@@ -11,7 +10,6 @@ import { MORNING_ADHKAR } from "@/data/adhkar";
 
 export default function HomePage() {
   const { store, hydrated, schedule } = useIstiqamah();
-  const [menuOpen, setMenuOpen] = useState(false);
 
   const today = getTodayKey();
   const todayLog = store.prayerLogs[today];
@@ -67,13 +65,6 @@ export default function HomePage() {
       {/* Top Bar */}
       <header className="flex items-center justify-between gap-md">
         <div className="flex flex-col gap-xs">
-          <div className="lg:hidden bg-light-surface dark:bg-light-surface rounded px-sm py-xs inline-flex items-center justify-center w-fit">
-            <img
-              src="/images/istiqamah-logo.png"
-              alt="Istiqamah"
-              className="h-[44px] w-auto object-contain"
-            />
-          </div>
           <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted">
             {dateLabel}
           </span>
@@ -81,92 +72,7 @@ export default function HomePage() {
             As-salamu alaykum
           </h1>
         </div>
-
-        <div className="relative flex items-center gap-xs lg:hidden">
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-label="Open Adhkar, Goals, and Settings menu"
-            aria-expanded={menuOpen}
-            className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary transition-colors duration-state-change ease-state-change"
-          >
-            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
-              {menuOpen ? "close" : "menu"}
-            </span>
-          </button>
-        </div>
       </header>
-
-      {/* Mobile Secondary Navigation Drawer */}
-      {menuOpen && (
-        <nav
-          aria-label="Secondary pages"
-          className="lg:hidden bg-light-surface-container dark:bg-dark-surface-container rounded p-md border border-light-outline dark:border-dark-outline"
-        >
-          <ul className="divide-y divide-light-outline dark:divide-dark-outline">
-            <li>
-              <Link
-                href="/adhkar"
-                onClick={() => setMenuOpen(false)}
-                className="py-sm flex items-center justify-between min-h-[44px] text-light-on-surface dark:text-dark-on-surface"
-              >
-                <div className="flex items-center gap-md">
-                  <span
-                    className="material-symbols-outlined text-[20px] text-light-on-surface-muted dark:text-dark-on-surface-muted"
-                    aria-hidden="true"
-                  >
-                    wb_twilight
-                  </span>
-                  <span className="font-body text-body-lg">Adhkar</span>
-                </div>
-                <span className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  Morning · {morningDone}/{MORNING_ADHKAR.length}
-                </span>
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/progress"
-                onClick={() => setMenuOpen(false)}
-                className="py-sm flex items-center justify-between min-h-[44px] text-light-on-surface dark:text-dark-on-surface"
-              >
-                <div className="flex items-center gap-md">
-                  <span
-                    className="material-symbols-outlined text-[20px] text-light-on-surface-muted dark:text-dark-on-surface-muted"
-                    aria-hidden="true"
-                  >
-                    insights
-                  </span>
-                  <span className="font-body text-body-lg">Goals &amp; Progress</span>
-                </div>
-                <span className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  Weekly view
-                </span>
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/settings"
-                onClick={() => setMenuOpen(false)}
-                className="py-sm flex items-center justify-between min-h-[44px] text-light-on-surface dark:text-dark-on-surface"
-              >
-                <div className="flex items-center gap-md">
-                  <span
-                    className="material-symbols-outlined text-[20px] text-light-on-surface-muted dark:text-dark-on-surface-muted"
-                    aria-hidden="true"
-                  >
-                    settings
-                  </span>
-                  <span className="font-body text-body-lg">Settings</span>
-                </div>
-                <span className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  {store.settings.location.city}, {store.settings.location.country}
-                </span>
-              </Link>
-            </li>
-          </ul>
-        </nav>
-      )}
 
       {/* Unified Editorial Layout */}
       <main className="grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">

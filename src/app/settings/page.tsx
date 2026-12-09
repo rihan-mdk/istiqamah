@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useIstiqamah } from "@/context/IstiqamahContext";
 import { CALCULATION_METHOD_LABELS, PRESET_LOCATIONS } from "@/lib/prayer";
 import {
@@ -11,7 +12,8 @@ import {
   subscribeToWebPush,
   type NotificationStatus,
 } from "@/lib/notifications";
-import { isSupabaseConfigured, getSupabaseClient } from "@/lib/supabase";
+import { getSupabaseClient } from "@/lib/supabase";
+import { STORAGE_KEY } from "@/lib/storage";
 import type { CalculationMethodKey, MadhabKey, ReminderId } from "@/types/istiqamah";
 
 function ToggleSwitch({
@@ -51,12 +53,14 @@ function ToggleSwitch({
 }
 
 export default function SettingsPage() {
+  const router = useRouter();
   const { store, updateSettings, updateReminder } = useIstiqamah();
   const [notifStatus, setNotifStatus] = useState<NotificationStatus>("supported");
   const [geoStatus, setGeoStatus] = useState<string>("");
   const [testNotice, setTestNotice] = useState<string>("");
-  const [emailInput, setEmailInput] = useState(store.settings.accountEmail ?? "");
-  const [authMessage, setAuthMessage] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
     setNotifStatus(getNotificationStatus());
@@ -151,28 +155,46 @@ export default function SettingsPage() {
     setTestNotice(sent ? "Test notification sent." : "Unable to send notification.");
   };
 
-  const handleSupabaseSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    setDeleteError("");
     const client = getSupabaseClient();
-    if (!client) {
-      updateSettings((prev) => ({
-        ...prev,
-        accountEmail: emailInput.trim() || null,
-      }));
-      setAuthMessage(
-        "Saved locally. Configure NEXT_PUBLIC_SUPABASE_URL & NEXT_PUBLIC_SUPABASE_ANON_KEY to enable cloud sync."
-      );
-      return;
-    }
-    if (!emailInput.trim()) return;
-    const { error } = await client.auth.signInWithOtp({
-      email: emailInput.trim(),
-    });
-    if (error) {
-      setAuthMessage(error.message);
-    } else {
-      updateSettings((prev) => ({ ...prev, accountEmail: emailInput.trim() }));
-      setAuthMessage("Check your email for the sign-in link.");
+
+    try {
+      if (client) {
+        const {
+          data: { session },
+        } = await client.auth.getSession();
+
+        if (session?.access_token) {
+          const res = await fetch("/api/account", {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${session.access_token}`,
+            },
+          });
+
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            setDeleteError(
+              body.error || "Unable to delete account from database."
+            );
+            setDeleting(false);
+            return;
+          }
+        }
+
+        await client.auth.signOut();
+      }
+
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+
+      router.push("/login");
+    } catch {
+      setDeleteError("An unexpected error occurred while deleting account.");
+      setDeleting(false);
     }
   };
 
@@ -492,56 +514,61 @@ export default function SettingsPage() {
         </section>
 
         {/* Account */}
-        <section aria-labelledby="account-heading" className="flex flex-col gap-sm pb-xl">
+        <section aria-labelledby="account-heading" className="flex flex-col gap-md pb-xl">
           <div className="flex items-center justify-between gap-md">
             <h2
               id="account-heading"
               className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
             >
-              Account &amp; Sync
+              Account
             </h2>
             <Link
               href="/login"
               className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
             >
-              Open sign in page
+              Sign in
             </Link>
           </div>
-          <form
-            onSubmit={handleSupabaseSignIn}
-            className="py-md flex flex-col sm:flex-row sm:items-center justify-between gap-md border-b border-light-outline dark:border-dark-outline"
-          >
-            <div className="flex flex-col gap-xs">
-              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                Sync across devices
-              </span>
-              <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                {isSupabaseConfigured()
-                  ? "Supabase cloud sync connected."
-                  : "Local-first mode active (no account required)."}
-              </span>
+
+          {!confirmDelete ? (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="w-full min-h-[44px] px-lg py-sm rounded-[2px] border border-error/30 bg-error/10 text-error hover:bg-error/15 font-label text-label-lg transition-colors duration-state-change ease-state-change"
+            >
+              Delete account
+            </button>
+          ) : (
+            <div className="flex flex-col gap-sm p-md rounded-[2px] border border-error/30 bg-error/10">
+              <p className="font-body text-body-md text-error">
+                This permanently deletes your account and all saved data from the database.
+              </p>
+              <div className="flex items-center gap-sm">
+                <button
+                  type="button"
+                  onClick={handleDeleteAccount}
+                  disabled={deleting}
+                  className="flex-1 min-h-[44px] px-md py-sm rounded-[2px] bg-error text-on-error hover:opacity-90 disabled:opacity-50 font-label text-label-lg transition-opacity"
+                >
+                  {deleting ? "Deleting..." : "Confirm delete"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    setDeleteError("");
+                  }}
+                  disabled={deleting}
+                  className="px-md py-sm min-h-[44px] rounded-[2px] border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-label text-label-lg"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-sm">
-              <input
-                type="email"
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="you@example.com"
-                aria-label="Account email"
-                className="px-sm py-xs min-h-[40px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
-              />
-              <button
-                type="submit"
-                className="px-md py-xs min-h-[40px] rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
-              >
-                Save
-              </button>
-            </div>
-          </form>
-          {authMessage && (
-            <p className="font-label text-label-sm text-light-primary dark:text-dark-primary">
-              {authMessage}
-            </p>
+          )}
+
+          {deleteError && (
+            <p className="font-label text-label-sm text-error">{deleteError}</p>
           )}
         </section>
       </main>
