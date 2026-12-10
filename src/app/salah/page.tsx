@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useIstiqamah } from "@/context/IstiqamahContext";
 import { CALCULATION_METHOD_LABELS } from "@/lib/prayer";
 import { getTodayKey } from "@/lib/hijri";
@@ -19,11 +18,11 @@ export default function SalahPage() {
   const methodLabel =
     CALCULATION_METHOD_LABELS[store.settings.calculationMethod] ?? "Muslim World League";
 
-  const hasAnyCustom = Object.values(store.settings.customPrayerTimes ?? {}).some(
-    Boolean
-  );
+  const hasAnyCustom =
+    Object.values(store.settings.customPrayerTimes ?? {}).some(Boolean) ||
+    Object.values(store.settings.customAzanTimes ?? {}).some(Boolean);
 
-  const handleSetCustomTime = (prayer: PrayerName, value: string) => {
+  const handleSetCustomSalah = (prayer: PrayerName, value: string) => {
     updateSettings((prev) => {
       const nextCustom = { ...(prev.customPrayerTimes ?? {}) };
       if (!value) {
@@ -38,10 +37,26 @@ export default function SalahPage() {
     });
   };
 
+  const handleSetCustomAzan = (prayer: PrayerName, value: string) => {
+    updateSettings((prev) => {
+      const nextAzan = { ...(prev.customAzanTimes ?? {}) };
+      if (!value) {
+        delete nextAzan[prayer];
+      } else {
+        nextAzan[prayer] = value;
+      }
+      return {
+        ...prev,
+        customAzanTimes: nextAzan,
+      };
+    });
+  };
+
   const handleResetAllCustom = () => {
     updateSettings((prev) => ({
       ...prev,
       customPrayerTimes: {},
+      customAzanTimes: {},
     }));
   };
 
@@ -56,15 +71,6 @@ export default function SalahPage() {
             Salah
           </h1>
         </div>
-        <Link
-          href="/settings"
-          aria-label="Prayer calculation settings"
-          className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change"
-        >
-          <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
-            tune
-          </span>
-        </Link>
       </header>
 
       <main className="grid grid-cols-1 lg:grid-cols-12 gap-xl items-start">
@@ -87,7 +93,7 @@ export default function SalahPage() {
               {schedule.countdown}
             </span>
             <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
-              Remaining until {schedule.nextPrayerName} adhan
+              Remaining until {schedule.nextPrayerName} salah
             </span>
           </section>
 
@@ -131,21 +137,21 @@ export default function SalahPage() {
             >
               Today&apos;s Prayers
             </h2>
-            <div className="flex items-center gap-md">
+            <div className="flex items-center gap-sm">
               {hasAnyCustom && (
                 <button
                   type="button"
                   onClick={handleResetAllCustom}
-                  className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"
+                  className="px-md py-xs min-h-[36px] rounded-[2px] border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm transition-colors"
                 >
-                  Reset to auto
+                  Reset
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setEditingTimes((v) => !v)}
                 aria-expanded={editingTimes}
-                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+                className="px-md py-xs min-h-[36px] rounded-[2px] border border-light-primary/40 dark:border-dark-primary/40 bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary hover:bg-light-primary/15 dark:hover:bg-dark-primary/25 font-label text-label-sm transition-colors"
               >
                 {editingTimes ? "Done" : "Custom times"}
               </button>
@@ -155,7 +161,8 @@ export default function SalahPage() {
           <ul className="divide-y divide-light-outline dark:divide-dark-outline">
             {schedule.prayers.map((prayer) => {
               const isDone = Boolean(todayLog?.completed[prayer.name]);
-              const customVal = store.settings.customPrayerTimes?.[prayer.name] ?? "";
+              const customSalah = store.settings.customPrayerTimes?.[prayer.name] ?? "";
+              const customAzan = store.settings.customAzanTimes?.[prayer.name] ?? "";
               return (
                 <li
                   key={prayer.name}
@@ -175,7 +182,7 @@ export default function SalahPage() {
                           Next
                         </span>
                       )}
-                      {prayer.isCustom && (
+                      {(prayer.isCustom || prayer.isCustomAzan) && (
                         <span className="font-label text-label-sm text-light-primary dark:text-dark-primary">
                           Custom
                         </span>
@@ -183,36 +190,51 @@ export default function SalahPage() {
                     </div>
 
                     {editingTimes ? (
-                      <div className="flex items-center gap-sm pt-xs">
-                        <input
-                          type="time"
-                          value={customVal || prayer.formattedTime}
-                          aria-label={`Custom time for ${prayer.name}`}
-                          onChange={(e) =>
-                            handleSetCustomTime(prayer.name, e.target.value)
-                          }
-                          className="px-sm py-xs min-h-[36px] rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"
-                        />
-                        {prayer.isCustom && (
-                          <button
-                            type="button"
-                            onClick={() => handleSetCustomTime(prayer.name, "")}
-                            className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted hover:underline"
-                          >
-                            Reset
-                          </button>
-                        )}
+                      <div className="flex flex-wrap items-center gap-md pt-xs">
+                        <label className="flex items-center gap-xs">
+                          <span className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                            Azan
+                          </span>
+                          <input
+                            type="time"
+                            value={customAzan || prayer.formattedAzanTime}
+                            aria-label={`Azan time for ${prayer.name}`}
+                            onChange={(e) =>
+                              handleSetCustomAzan(prayer.name, e.target.value)
+                            }
+                            className="px-sm py-xs min-h-[36px] rounded-[2px] border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"
+                          />
+                        </label>
+                        <label className="flex items-center gap-xs">
+                          <span className="font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                            Salah
+                          </span>
+                          <input
+                            type="time"
+                            value={customSalah || prayer.formattedTime}
+                            aria-label={`Salah time for ${prayer.name}`}
+                            onChange={(e) =>
+                              handleSetCustomSalah(prayer.name, e.target.value)
+                            }
+                            className="px-sm py-xs min-h-[36px] rounded-[2px] border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"
+                          />
+                        </label>
                       </div>
                     ) : (
-                      <span
-                        className={`font-mono text-mono-md tabular-nums ${
-                          prayer.isNext
-                            ? "text-light-primary dark:text-dark-primary"
-                            : "text-light-on-surface-muted dark:text-dark-on-surface-muted"
-                        }`}
-                      >
-                        {prayer.formattedTime}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-md">
+                        <span className="font-mono text-mono-md tabular-nums text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                          Azan {prayer.formattedAzanTime}
+                        </span>
+                        <span
+                          className={`font-mono text-mono-md tabular-nums ${
+                            prayer.isNext
+                              ? "text-light-primary dark:text-dark-primary"
+                              : "text-light-on-surface dark:text-dark-on-surface"
+                          }`}
+                        >
+                          Salah {prayer.formattedTime}
+                        </span>
+                      </div>
                     )}
                   </div>
 
@@ -221,7 +243,7 @@ export default function SalahPage() {
                     onClick={() => togglePrayer(prayer.name)}
                     aria-pressed={isDone}
                     aria-label={isDone ? `${prayer.name} completed` : `Mark ${prayer.name} complete`}
-                    className={`inline-flex items-center justify-center w-[44px] h-[44px] rounded-full transition-colors duration-state-change ease-state-change ${
+                    className={`shrink-0 inline-flex items-center justify-center w-[44px] h-[44px] rounded-full transition-colors duration-state-change ease-state-change ${
                       isDone
                         ? "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-light-nav-active dark:hover:bg-dark-nav-active"
                         : "border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-surface-tint dark:hover:bg-dark-surface-tint"

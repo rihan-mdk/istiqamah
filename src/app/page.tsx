@@ -298,7 +298,7 @@ export default function HomePage() {
                       wb_twilight
                     </span>
                     <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                      Morning Adhkar
+                      Adhkar
                     </span>
                   </div>
                   <span className="font-mono text-mono-md tabular-nums text-light-on-surface-muted dark:text-dark-on-surface-muted">

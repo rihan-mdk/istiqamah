@@ -81,9 +81,12 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
             name,
             time: new Date(0),
             formattedTime: "--:--",
+            azanTime: new Date(0),
+            formattedAzanTime: "--:--",
             isNext: false,
             isPassed: false,
             isCustom: false,
+            isCustomAzan: false,
           })
         ),
         nextPrayerName: "Fajr" as PrayerName,
@@ -98,7 +101,8 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
       store.settings.madhab,
       store.settings.adjustments,
       now,
-      store.settings.customPrayerTimes
+      store.settings.customPrayerTimes,
+      store.settings.customAzanTimes
     );
   }, [
     store.settings.location,
@@ -106,6 +110,7 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
     store.settings.madhab,
     store.settings.adjustments,
     store.settings.customPrayerTimes,
+    store.settings.customAzanTimes,
     now,
   ]);
 

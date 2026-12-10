@@ -40,6 +40,7 @@ export function getDefaultSettings(): UserSettings {
       isha: 0,
     },
     customPrayerTimes: {},
+    customAzanTimes: {},
     showHijri: true,
     theme: "light",
     dailyQuranGoal: 20,
@@ -185,6 +186,10 @@ export function loadStore(): IstiqamahStore {
         customPrayerTimes: {
           ...defaults.settings.customPrayerTimes,
           ...(parsed.settings?.customPrayerTimes ?? {}),
+        },
+        customAzanTimes: {
+          ...defaults.settings.customAzanTimes,
+          ...(parsed.settings?.customAzanTimes ?? {}),
         },
         reminders: parsed.settings?.reminders?.length
           ? parsed.settings.reminders

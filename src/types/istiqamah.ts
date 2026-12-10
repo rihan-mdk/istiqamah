@@ -115,6 +115,7 @@ export interface UserSettings {
   madhab: MadhabKey;
   adjustments: PrayerAdjustments;
   customPrayerTimes: Partial<Record<PrayerName, string>>;
+  customAzanTimes: Partial<Record<PrayerName, string>>;
   showHijri: boolean;
   theme: "light" | "dark";
   dailyQuranGoal: number;

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   BookOpen,
   Clock,
@@ -95,7 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <img
                 src="/images/istiqamah-logo.png"
                 alt="Istiqamah"
-                className="h-[34px] w-auto object-contain"
+                className="h-[40px] w-auto object-contain"
               />
             </Link>
 
@@ -134,12 +135,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-xs py-xs min-h-[48px] rounded transition-opacity duration-state-change ease-state-change ${
+              className={`relative flex flex-col items-center justify-center gap-xs pt-sm pb-xs min-h-[48px] transition-opacity duration-state-change ease-state-change ${
                 active
-                  ? "bg-light-nav-active dark:bg-dark-nav-active text-light-on-nav dark:text-dark-on-nav"
-                  : "text-light-on-nav dark:text-dark-on-nav opacity-75 hover:opacity-100"
+                  ? "text-light-on-nav dark:text-dark-on-nav opacity-100"
+                  : "text-light-on-nav dark:text-dark-on-nav opacity-70 hover:opacity-100"
               }`}
             >
+              {active && (
+                <motion.span
+                  layoutId="mobile-nav-indicator"
+                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  className="absolute top-0 inset-x-3 h-[2px] rounded-full bg-light-on-nav dark:bg-dark-on-nav"
+                  aria-hidden="true"
+                />
+              )}
               <span
                 className="material-symbols-outlined text-[22px]"
                 style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}

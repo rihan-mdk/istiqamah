@@ -80,7 +80,7 @@ export function SplashOverlay() {
         <img
           src="/images/istiqamah-logo.png"
           alt="Istiqamah"
-          className="h-[160px] sm:h-[200px] w-auto object-contain drop-shadow-[0_2px_12px_rgba(241,232,216,0.85)]"
+          className="h-[176px] sm:h-[220px] w-auto object-contain drop-shadow-[0_2px_12px_rgba(241,232,216,0.85)]"
         />
 
         <button

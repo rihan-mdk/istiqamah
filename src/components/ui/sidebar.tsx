@@ -126,7 +126,7 @@ export const MobileSidebar = ({
         <img
           src="/images/istiqamah-logo.png"
           alt="Istiqamah"
-          className="h-[36px] w-auto object-contain"
+          className="h-[44px] w-auto object-contain"
         />
       </Link>
 

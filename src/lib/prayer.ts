@@ -61,9 +61,12 @@ export interface ComputedPrayerItem {
   name: PrayerName;
   time: Date;
   formattedTime: string;
+  azanTime: Date;
+  formattedAzanTime: string;
   isNext: boolean;
   isPassed: boolean;
   isCustom: boolean;
+  isCustomAzan: boolean;
 }
 
 export interface ComputedPrayerSchedule {
@@ -107,7 +110,8 @@ export function computePrayerSchedule(
   madhab: MadhabKey,
   adjustments: PrayerAdjustments,
   now = new Date(),
-  customPrayerTimes?: Partial<Record<PrayerName, string>>
+  customPrayerTimes?: Partial<Record<PrayerName, string>>,
+  customAzanTimes?: Partial<Record<PrayerName, string>>
 ): ComputedPrayerSchedule {
   const coords = new Coordinates(location.latitude, location.longitude);
   const params = getMethodParams(method, madhab, adjustments);
@@ -124,10 +128,14 @@ export function computePrayerSchedule(
   const ordered = baseOrdered.map((item) => {
     const customStr = customPrayerTimes?.[item.name];
     const customDate = customStr ? parseTimeOnDate(now, customStr) : null;
+    const customAzanStr = customAzanTimes?.[item.name];
+    const customAzanDate = customAzanStr ? parseTimeOnDate(now, customAzanStr) : null;
     return {
       name: item.name,
       time: customDate ?? item.time,
+      azanTime: customAzanDate ?? item.time,
       isCustom: Boolean(customDate),
+      isCustomAzan: Boolean(customAzanDate),
     };
   });
 
@@ -154,9 +162,12 @@ export function computePrayerSchedule(
     name: item.name,
     time: item.time,
     formattedTime: formatTime24(item.time),
+    azanTime: item.azanTime,
+    formattedAzanTime: formatTime24(item.azanTime),
     isNext: item.name === nextPrayerName && item.time.getTime() > now.getTime(),
     isPassed: item.time.getTime() <= now.getTime(),
     isCustom: item.isCustom,
+    isCustomAzan: item.isCustomAzan,
   }));
 
   return {
