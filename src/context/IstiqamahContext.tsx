@@ -33,6 +33,7 @@ interface IstiqamahContextValue {
   updateReminder: (id: ReminderId, patch: { enabled?: boolean; time?: string }) => void;
   setSelectedSurah: (surahNumber: number) => void;
   markAyahRead: (surahNumber: number, ayahNumber: number) => void;
+  markSurahRead: (surahNumber: number, totalAyahs: number) => void;
   setTasbihPreset: (dhikrId: string) => void;
   setTasbihTarget: (target: number) => void;
   incrementTasbih: () => void;
@@ -200,18 +201,26 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
       const today = getTodayKey();
       const surahMeta = SURAHS.find((s) => s.number === surahNumber);
       const surahName = surahMeta?.name ?? `Surah ${surahNumber}`;
+      const key = `${surahNumber}:${ayahNumber}`;
+      const prevKeys = normalized.quran.todayReadKeys ?? [];
+      const isNewToday = !prevKeys.includes(key);
+      const nextKeys = isNewToday ? [...prevKeys, key] : prevKeys;
 
       const existingTodayIdx = normalized.quran.history.findIndex(
         (h) => h.date === today && h.surahNumber === surahNumber
       );
       const nextHistory = [...normalized.quran.history];
+      const surahCountToday = nextKeys.filter((k) =>
+        k.startsWith(`${surahNumber}:`)
+      ).length;
+
       if (existingTodayIdx >= 0) {
         const entry = nextHistory[existingTodayIdx];
         nextHistory[existingTodayIdx] = {
           ...entry,
           startAyah: Math.min(entry.startAyah, ayahNumber),
           endAyah: Math.max(entry.endAyah, ayahNumber),
-          count: entry.count + 1,
+          count: Math.max(entry.count, surahCountToday),
         };
       } else {
         nextHistory.unshift({
@@ -220,7 +229,7 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
           surahName,
           startAyah: ayahNumber,
           endAyah: ayahNumber,
-          count: 1,
+          count: Math.max(1, surahCountToday),
         });
       }
 
@@ -230,7 +239,57 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
           ...normalized.quran,
           lastSurah: surahNumber,
           lastAyah: ayahNumber,
-          todayReadAyahs: normalized.quran.todayReadAyahs + 1,
+          todayReadKeys: nextKeys,
+          todayReadAyahs: nextKeys.length,
+          lastReadDate: today,
+          history: nextHistory.slice(0, 30),
+        },
+      };
+    });
+  }, []);
+
+  const markSurahRead = useCallback((surahNumber: number, totalAyahs: number) => {
+    setStore((prev) => {
+      const normalized = normalizeStoreForToday(prev);
+      const today = getTodayKey();
+      const surahMeta = SURAHS.find((s) => s.number === surahNumber);
+      const surahName = surahMeta?.name ?? `Surah ${surahNumber}`;
+      const existingSet = new Set(normalized.quran.todayReadKeys ?? []);
+      for (let i = 1; i <= totalAyahs; i++) {
+        existingSet.add(`${surahNumber}:${i}`);
+      }
+      const nextKeys = Array.from(existingSet);
+
+      const existingTodayIdx = normalized.quran.history.findIndex(
+        (h) => h.date === today && h.surahNumber === surahNumber
+      );
+      const nextHistory = [...normalized.quran.history];
+      if (existingTodayIdx >= 0) {
+        nextHistory[existingTodayIdx] = {
+          ...nextHistory[existingTodayIdx],
+          startAyah: 1,
+          endAyah: totalAyahs,
+          count: totalAyahs,
+        };
+      } else {
+        nextHistory.unshift({
+          date: today,
+          surahNumber,
+          surahName,
+          startAyah: 1,
+          endAyah: totalAyahs,
+          count: totalAyahs,
+        });
+      }
+
+      return {
+        ...normalized,
+        quran: {
+          ...normalized.quran,
+          lastSurah: surahNumber,
+          lastAyah: totalAyahs,
+          todayReadKeys: nextKeys,
+          todayReadAyahs: nextKeys.length,
           lastReadDate: today,
           history: nextHistory.slice(0, 30),
         },
@@ -340,6 +399,7 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
     updateReminder,
     setSelectedSurah,
     markAyahRead,
+    markSurahRead,
     setTasbihPreset,
     setTasbihTarget,
     incrementTasbih,

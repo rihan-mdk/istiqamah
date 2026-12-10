@@ -67,6 +67,7 @@ export interface QuranProgressState {
   lastAyah: number;
   dailyGoalAyahs: number;
   todayReadAyahs: number;
+  todayReadKeys?: string[];
   lastReadDate: string;
   history: QuranHistoryEntry[];
 }

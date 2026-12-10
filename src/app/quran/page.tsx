@@ -33,7 +33,7 @@ const QUICK_LINKS = [
 ];
 
 export default function QuranPage() {
-  const { store, setSelectedSurah, markAyahRead } = useIstiqamah();
+  const { store, setSelectedSurah, markAyahRead, markSurahRead } = useIstiqamah();
   const [view, setView] = useState<"index" | "reader">("index");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -111,17 +111,6 @@ export default function QuranPage() {
     }
   }, [view, loading, ayahs, pendingScrollAyah]);
 
-  const filteredSurahs = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return SURAHS;
-    return SURAHS.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.englishName.toLowerCase().includes(q) ||
-        String(s.number) === q
-    );
-  }, [searchQuery]);
-
   const showBismillahHeader = activeSurah.number !== 9;
 
   const displayedAyahs = useMemo(() => {
@@ -134,6 +123,60 @@ export default function QuranPage() {
     }
     return ayahs;
   }, [ayahs, activeSurah.number]);
+
+  useEffect(() => {
+    if (view !== "reader" || loading || !displayedAyahs || displayedAyahs.length === 0) {
+      return;
+    }
+
+    const timers = new Map<number, number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const raw = entry.target.getAttribute("data-ayah-num");
+          const ayahNum = raw ? Number(raw) : NaN;
+          if (Number.isNaN(ayahNum)) continue;
+
+          if (entry.isIntersecting) {
+            if (!timers.has(ayahNum)) {
+              const t = window.setTimeout(() => {
+                markAyahRead(activeSurah.number, ayahNum);
+                timers.delete(ayahNum);
+              }, 1500);
+              timers.set(ayahNum, t);
+            }
+          } else {
+            const existing = timers.get(ayahNum);
+            if (existing !== undefined) {
+              window.clearTimeout(existing);
+              timers.delete(ayahNum);
+            }
+          }
+        }
+      },
+      { threshold: 0.45 }
+    );
+
+    const nodes = document.querySelectorAll("[data-ayah-num]");
+    nodes.forEach((n) => observer.observe(n));
+
+    return () => {
+      observer.disconnect();
+      timers.forEach((t) => window.clearTimeout(t));
+      timers.clear();
+    };
+  }, [view, loading, displayedAyahs, activeSurah.number, mode, markAyahRead]);
+
+  const filteredSurahs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return SURAHS;
+    return SURAHS.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.englishName.toLowerCase().includes(q) ||
+        String(s.number) === q
+    );
+  }, [searchQuery]);
 
   const arabicTextSize = largeArabic
     ? "text-[28px] sm:text-[32px]"
@@ -414,6 +457,7 @@ export default function QuranPage() {
                   <span
                     key={ayah.numberInSurah}
                     id={`ayah-${ayah.numberInSurah}`}
+                    data-ayah-num={ayah.numberInSurah}
                     className={
                       isBookmarked
                         ? "bg-light-primary/15 dark:bg-dark-primary/20 rounded px-xs"
@@ -448,6 +492,7 @@ export default function QuranPage() {
                 <article
                   key={ayah.numberInSurah}
                   id={`ayah-${ayah.numberInSurah}`}
+                  data-ayah-num={ayah.numberInSurah}
                   className="py-lg flex flex-col gap-lg"
                 >
                   {/* Ayah Number & Bookmark */}
@@ -518,6 +563,18 @@ export default function QuranPage() {
                 </article>
               );
             })}
+          </div>
+        )}
+
+        {!loading && displayedAyahs !== null && (
+          <div className="pt-md pb-xl flex justify-center border-t border-light-outline dark:border-dark-outline">
+            <button
+              type="button"
+              onClick={() => markSurahRead(activeSurah.number, activeSurah.ayahsCount)}
+              className="px-xl py-sm min-h-[44px] rounded-[2px] border border-light-primary/40 dark:border-dark-primary/40 bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary hover:bg-light-primary/15 dark:hover:bg-dark-primary/25 font-label text-label-sm transition-colors"
+            >
+              Mark Surah read ({activeSurah.ayahsCount} ayahs)
+            </button>
           </div>
         )}
       </main>

@@ -107,6 +107,7 @@ export function getDefaultStore(): IstiqamahStore {
       lastAyah: 1,
       dailyGoalAyahs: 20,
       todayReadAyahs: 0,
+      todayReadKeys: [],
       lastReadDate: today,
       history: [],
     },
@@ -141,6 +142,7 @@ export function normalizeStoreForToday(store: IstiqamahStore): IstiqamahStore {
     next.quran = {
       ...next.quran,
       todayReadAyahs: 0,
+      todayReadKeys: [],
       lastReadDate: today,
     };
   }
