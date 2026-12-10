@@ -7,10 +7,16 @@ export interface SurahMeta {
   revelationType: "Meccan" | "Medinan";
 }
 
+export interface WordItem {
+  arabic: string;
+  translation: string;
+}
+
 export interface AyahItem {
   numberInSurah: number;
   arabic: string;
   translation: string;
+  words?: WordItem[];
 }
 
 export const SURAHS: SurahMeta[] = [
@@ -208,7 +214,7 @@ export async function fetchSurahAyahs(
   edition: TranslationEdition = "sahih"
 ): Promise<AyahItem[] | null> {
   const translationId = TRANSLATION_EDITIONS[edition].id;
-  const cacheKey = `istiqamah-quran-v2-${surahNumber}-${translationId}`;
+  const cacheKey = `istiqamah-quran-v3-${surahNumber}-${translationId}`;
 
   if (typeof window !== "undefined") {
     try {
@@ -224,7 +230,7 @@ export async function fetchSurahAyahs(
 
   try {
     const res = await fetch(
-      `https://api.quran.com/api/v4/verses/by_chapter/${surahNumber}?language=en&words=false&translations=${translationId}&fields=text_uthmani&per_page=300`
+      `https://api.quran.com/api/v4/verses/by_chapter/${surahNumber}?language=en&words=true&word_fields=text_uthmani&translations=${translationId}&fields=text_uthmani&per_page=300`
     );
     if (!res.ok) throw new Error("Failed to fetch surah");
     const json = await res.json();
@@ -236,14 +242,29 @@ export async function fetchSurahAyahs(
         verse_key?: string;
         text_uthmani: string;
         translations?: Array<{ text: string }>;
+        words?: Array<{
+          char_type_name?: string;
+          text_uthmani?: string;
+          text?: string;
+          translation?: { text?: string };
+        }>;
       }) => {
         const numInSurah = v.verse_key
           ? Number(v.verse_key.split(":")[1])
           : v.verse_number;
+        const words: WordItem[] = (v.words ?? [])
+          .filter((w) => w.char_type_name !== "end")
+          .map((w) => ({
+            arabic: w.text_uthmani ?? w.text ?? "",
+            translation: w.translation?.text ?? "",
+          }))
+          .filter((w) => w.arabic.length > 0);
+
         return {
           numberInSurah: numInSurah,
           arabic: stripLeadingBismillah(v.text_uthmani ?? "", surahNumber, numInSurah),
           translation: cleanTranslationText(v.translations?.[0]?.text ?? ""),
+          words: words.length > 0 ? words : undefined,
         };
       }
     );
