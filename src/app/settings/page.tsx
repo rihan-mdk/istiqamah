@@ -3,18 +3,26 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ChevronDown } from "lucide-react";
 import { useIstiqamah } from "@/context/IstiqamahContext";
 import { CALCULATION_METHOD_LABELS, PRESET_LOCATIONS } from "@/lib/prayer";
 import {
   getNotificationStatus,
   requestNotificationPermission,
-  sendTestNotification,
   subscribeToWebPush,
   type NotificationStatus,
 } from "@/lib/notifications";
 import { getSupabaseClient } from "@/lib/supabase";
 import { STORAGE_KEY } from "@/lib/storage";
 import type { CalculationMethodKey, MadhabKey, ReminderId } from "@/types/istiqamah";
+
+type SectionKey =
+  | "location"
+  | "calculation"
+  | "notifications"
+  | "calendar"
+  | "goals"
+  | "theme";
 
 function ToggleSwitch({
   checked,
@@ -52,12 +60,48 @@ function ToggleSwitch({
   );
 }
 
+function AccordionButton({
+  title,
+  summary,
+  isOpen,
+  onToggle,
+}: {
+  title: string;
+  summary: string;
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={isOpen}
+      className="w-full py-md flex items-center justify-between gap-md text-left min-h-[52px] hover:opacity-85 transition-opacity"
+    >
+      <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
+        {title}
+      </span>
+      <div className="flex items-center gap-sm shrink-0">
+        <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          {summary}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 text-light-on-surface-muted dark:text-dark-on-surface-muted transition-transform duration-150 ${
+            isOpen ? "rotate-180" : ""
+          }`}
+          aria-hidden="true"
+        />
+      </div>
+    </button>
+  );
+}
+
 export default function SettingsPage() {
   const router = useRouter();
   const { store, updateSettings, updateReminder } = useIstiqamah();
+  const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   const [notifStatus, setNotifStatus] = useState<NotificationStatus>("supported");
   const [geoStatus, setGeoStatus] = useState<string>("");
-  const [testNotice, setTestNotice] = useState<string>("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -65,6 +109,10 @@ export default function SettingsPage() {
   useEffect(() => {
     setNotifStatus(getNotificationStatus());
   }, []);
+
+  const toggleSection = (key: SectionKey) => {
+    setOpenSection((prev) => (prev === key ? null : key));
+  };
 
   const handleUseCurrentLocation = () => {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
@@ -97,7 +145,6 @@ export default function SettingsPage() {
             country = addr.country || country;
           }
         } catch {
-          // fallback to nearest known preset city if offline
           let best = PRESET_LOCATIONS[0];
           let bestDist = Infinity;
           for (const loc of PRESET_LOCATIONS) {
@@ -138,21 +185,6 @@ export default function SettingsPage() {
       await subscribeToWebPush();
     }
     updateReminder(id, { enabled: !currentlyEnabled });
-  };
-
-  const handleSendTest = async () => {
-    const status = await requestNotificationPermission();
-    setNotifStatus(status);
-    if (status !== "granted") {
-      setTestNotice(
-        status === "denied"
-          ? "Notifications are blocked in browser settings."
-          : "Notifications are not supported in this browser."
-      );
-      return;
-    }
-    const sent = await sendTestNotification();
-    setTestNotice(sent ? "Test notification sent." : "Unable to send notification.");
   };
 
   const handleDeleteAccount = async () => {
@@ -198,6 +230,8 @@ export default function SettingsPage() {
     }
   };
 
+  const activeRemindersCount = store.settings.reminders.filter((r) => r.enabled).length;
+
   return (
     <div className="max-w-3xl mx-auto px-lg pt-lg flex flex-col gap-xl">
       <header className="flex items-center gap-sm">
@@ -221,299 +255,320 @@ export default function SettingsPage() {
       </header>
 
       <main className="flex flex-col gap-xl">
-        {/* Location & Calculation */}
-        <section aria-labelledby="loc-heading" className="flex flex-col gap-sm">
-          <h2
-            id="loc-heading"
-            className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
-          >
-            Location &amp; Prayer Calculation
-          </h2>
-          <div className="divide-y divide-light-outline dark:divide-dark-outline">
-            <div className="py-md flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
-              <div className="flex flex-col">
-                <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                  Location
-                </span>
-                <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                  {store.settings.location.city}, {store.settings.location.country}
-                </span>
+        <div className="divide-y divide-light-outline dark:divide-dark-outline border-t border-b border-light-outline dark:border-dark-outline">
+          {/* 1. Location */}
+          <div>
+            <AccordionButton
+              title="Location"
+              summary={store.settings.location.city}
+              isOpen={openSection === "location"}
+              onToggle={() => toggleSection("location")}
+            />
+            {openSection === "location" && (
+              <div className="pb-md flex flex-col gap-sm">
+                <div className="flex flex-wrap items-center justify-between gap-sm">
+                  <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    {store.settings.location.city}, {store.settings.location.country}
+                  </span>
+                  <div className="flex items-center gap-sm">
+                    <select
+                      aria-label="Select city"
+                      value={
+                        PRESET_LOCATIONS.some(
+                          (l) => l.city === store.settings.location.city
+                        )
+                          ? store.settings.location.city
+                          : "custom"
+                      }
+                      onChange={(e) => {
+                        const found = PRESET_LOCATIONS.find(
+                          (l) => l.city === e.target.value
+                        );
+                        if (found) {
+                          updateSettings((prev) => ({ ...prev, location: found }));
+                          setGeoStatus("");
+                        }
+                      }}
+                      className="px-sm py-xs min-h-[40px] rounded-[2px] border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
+                    >
+                      {PRESET_LOCATIONS.map((loc) => (
+                        <option key={loc.city} value={loc.city}>
+                          {loc.city}, {loc.country}
+                        </option>
+                      ))}
+                      {!PRESET_LOCATIONS.some(
+                        (l) => l.city === store.settings.location.city
+                      ) && (
+                        <option value="custom">
+                          {store.settings.location.city}, {store.settings.location.country}
+                        </option>
+                      )}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleUseCurrentLocation}
+                      className="px-md py-xs min-h-[40px] rounded-[2px] bg-light-surface-tint dark:bg-dark-surface-tint text-light-on-surface-tint dark:text-dark-on-surface-tint font-label text-label-sm hover:bg-light-outline dark:hover:bg-dark-outline transition-colors"
+                    >
+                      Detect
+                    </button>
+                  </div>
+                </div>
                 {geoStatus && (
-                  <span className="font-label text-label-sm text-light-primary dark:text-dark-primary mt-xs">
+                  <span className="font-label text-label-sm text-light-primary dark:text-dark-primary">
                     {geoStatus}
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-sm">
-                <select
-                  aria-label="Select city"
-                  value={
-                    PRESET_LOCATIONS.some(
-                      (l) => l.city === store.settings.location.city
-                    )
-                      ? store.settings.location.city
-                      : "custom"
-                  }
-                  onChange={(e) => {
-                    const found = PRESET_LOCATIONS.find(
-                      (l) => l.city === e.target.value
-                    );
-                    if (found) {
-                      updateSettings((prev) => ({ ...prev, location: found }));
-                      setGeoStatus("");
-                    }
-                  }}
-                  className="px-sm py-xs min-h-[40px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
-                >
-                  {PRESET_LOCATIONS.map((loc) => (
-                    <option key={loc.city} value={loc.city}>
-                      {loc.city}, {loc.country}
-                    </option>
-                  ))}
-                  {!PRESET_LOCATIONS.some(
-                    (l) => l.city === store.settings.location.city
-                  ) && (
-                    <option value="custom">
-                      {store.settings.location.city}, {store.settings.location.country}
-                    </option>
-                  )}
-                </select>
-                <button
-                  type="button"
-                  onClick={handleUseCurrentLocation}
-                  className="px-md py-xs min-h-[40px] rounded bg-light-surface-tint dark:bg-dark-surface-tint text-light-on-surface-tint dark:text-dark-on-surface-tint font-label text-label-sm hover:bg-light-outline dark:hover:bg-dark-outline transition-colors duration-state-change ease-state-change"
-                >
-                  Detect
-                </button>
-              </div>
-            </div>
-
-            <div className="py-md flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
-              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                Calculation method
-              </span>
-              <select
-                aria-label="Prayer calculation method"
-                value={store.settings.calculationMethod}
-                onChange={(e) =>
-                  updateSettings((prev) => ({
-                    ...prev,
-                    calculationMethod: e.target.value as CalculationMethodKey,
-                  }))
-                }
-                className="px-sm py-xs min-h-[40px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
-              >
-                {Object.entries(CALCULATION_METHOD_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="py-md flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
-              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                Asr juristic method
-              </span>
-              <select
-                aria-label="Asr juristic method"
-                value={store.settings.madhab}
-                onChange={(e) =>
-                  updateSettings((prev) => ({
-                    ...prev,
-                    madhab: e.target.value as MadhabKey,
-                  }))
-                }
-                className="px-sm py-xs min-h-[40px] rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
-              >
-                <option value="Shafi">Standard (Shafi, Maliki, Hanbali)</option>
-                <option value="Hanafi">Hanafi</option>
-              </select>
-            </div>
-          </div>
-        </section>
-
-        {/* Notifications & Reminders */}
-        <section aria-labelledby="notif-heading" className="flex flex-col gap-sm">
-          <div className="flex items-center justify-between gap-md">
-            <h2
-              id="notif-heading"
-              className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
-            >
-              Notifications &amp; Reminders
-            </h2>
-            <button
-              type="button"
-              onClick={handleSendTest}
-              className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
-            >
-              Test notification
-            </button>
+            )}
           </div>
 
-          {notifStatus === "unsupported" && (
-            <p className="p-sm rounded bg-light-surface-container dark:bg-dark-surface-container font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
-              Browser notifications are not supported on this device or browser.
-            </p>
-          )}
-          {notifStatus === "denied" && (
-            <p className="p-sm rounded bg-light-surface-container dark:bg-dark-surface-container font-body text-body-md text-error">
-              Notification permission was denied. Please enable notifications in your browser settings to receive reminders.
-            </p>
-          )}
-          {testNotice && (
-            <p className="font-label text-label-sm text-light-primary dark:text-dark-primary">
-              {testNotice}
-            </p>
-          )}
-
-          <div className="flex flex-col">
-            {store.settings.reminders.map((rem) => (
-              <div
-                key={rem.id}
-                className="flex items-center justify-between gap-md py-md border-b border-light-outline dark:border-dark-outline"
-              >
-                <div className="flex flex-col gap-xs">
-                  <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                    {rem.label}
-                  </span>
+          {/* 2. Prayer Calculation (Calculation Method & Asr Madhab) */}
+          <div>
+            <AccordionButton
+              title="Prayer Calculation"
+              summary={`${store.settings.madhab === "Hanafi" ? "Hanafi" : "Standard"}`}
+              isOpen={openSection === "calculation"}
+              onToggle={() => toggleSection("calculation")}
+            />
+            {openSection === "calculation" && (
+              <div className="pb-md flex flex-col gap-md">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
                   <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                    {rem.description}
+                    Calculation method
+                  </span>
+                  <select
+                    aria-label="Prayer calculation method"
+                    value={store.settings.calculationMethod}
+                    onChange={(e) =>
+                      updateSettings((prev) => ({
+                        ...prev,
+                        calculationMethod: e.target.value as CalculationMethodKey,
+                      }))
+                    }
+                    className="px-sm py-xs min-h-[40px] rounded-[2px] border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
+                  >
+                    {Object.entries(CALCULATION_METHOD_LABELS).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
+                  <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    Asr juristic method
+                  </span>
+                  <select
+                    aria-label="Asr juristic method"
+                    value={store.settings.madhab}
+                    onChange={(e) =>
+                      updateSettings((prev) => ({
+                        ...prev,
+                        madhab: e.target.value as MadhabKey,
+                      }))
+                    }
+                    className="px-sm py-xs min-h-[40px] rounded-[2px] border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-body-md text-light-on-surface dark:text-dark-on-surface"
+                  >
+                    <option value="Shafi">Standard (Shafi, Maliki, Hanbali)</option>
+                    <option value="Hanafi">Hanafi</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Notifications & Reminders */}
+          <div>
+            <AccordionButton
+              title="Notifications & Reminders"
+              summary={activeRemindersCount > 0 ? `${activeRemindersCount} active` : "Off"}
+              isOpen={openSection === "notifications"}
+              onToggle={() => toggleSection("notifications")}
+            />
+            {openSection === "notifications" && (
+              <div className="pb-md flex flex-col gap-sm">
+                {notifStatus === "unsupported" && (
+                  <p className="p-sm rounded-[2px] bg-light-surface-container dark:bg-dark-surface-container font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    Browser notifications are not supported on this device or browser.
+                  </p>
+                )}
+                {notifStatus === "denied" && (
+                  <p className="p-sm rounded-[2px] bg-light-surface-container dark:bg-dark-surface-container font-body text-body-md text-error">
+                    Notification permission was denied. Enable notifications in your browser settings to receive reminders.
+                  </p>
+                )}
+                <div className="divide-y divide-light-outline/60 dark:divide-dark-outline/60">
+                  {store.settings.reminders.map((rem) => (
+                    <div
+                      key={rem.id}
+                      className="flex items-center justify-between gap-md py-sm"
+                    >
+                      <div className="flex flex-col gap-xs">
+                        <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                          {rem.label}
+                        </span>
+                        <span className="font-body text-[13px] text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                          {rem.description}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-sm">
+                        {rem.time !== "" && (
+                          <input
+                            type="time"
+                            value={rem.time}
+                            aria-label={`${rem.label} time`}
+                            onChange={(e) =>
+                              updateReminder(rem.id, { time: e.target.value })
+                            }
+                            className="px-xs py-xs rounded-[2px] border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"
+                          />
+                        )}
+                        <ToggleSwitch
+                          checked={rem.enabled}
+                          ariaLabel={rem.label}
+                          onToggle={() => handleToggleReminder(rem.id, rem.enabled)}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 4. Islamic Calendar */}
+          <div>
+            <AccordionButton
+              title="Islamic Calendar"
+              summary={store.settings.showHijri ? "Umm al-Qura" : "Hidden"}
+              isOpen={openSection === "calendar"}
+              onToggle={() => toggleSection("calendar")}
+            />
+            {openSection === "calendar" && (
+              <div className="pb-md flex flex-col gap-sm">
+                <div className="flex items-center justify-between gap-md py-xs">
+                  <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                    Hijri calculation
+                  </span>
+                  <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                    Umm al-Qura
                   </span>
                 </div>
-                <div className="flex items-center gap-sm">
-                  {rem.time !== "" && (
-                    <input
-                      type="time"
-                      value={rem.time}
-                      aria-label={`${rem.label} time`}
-                      onChange={(e) => updateReminder(rem.id, { time: e.target.value })}
-                      className="px-xs py-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface"
-                    />
-                  )}
+                <div className="flex items-center justify-between gap-md py-xs">
+                  <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                    Show Hijri date
+                  </span>
                   <ToggleSwitch
-                    checked={rem.enabled}
-                    ariaLabel={rem.label}
-                    onToggle={() => handleToggleReminder(rem.id, rem.enabled)}
+                    checked={store.settings.showHijri}
+                    ariaLabel="Show Hijri date"
+                    onToggle={() =>
+                      updateSettings((prev) => ({
+                        ...prev,
+                        showHijri: !prev.showHijri,
+                      }))
+                    }
                   />
                 </div>
               </div>
-            ))}
+            )}
           </div>
-        </section>
 
-        {/* Islamic Calendar */}
-        <section aria-labelledby="calendar-heading" className="flex flex-col gap-sm">
-          <h2
-            id="calendar-heading"
-            className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
-          >
-            Islamic Calendar
-          </h2>
-          <div className="flex flex-col">
-            <div className="py-md flex items-center justify-between gap-md border-b border-light-outline dark:border-dark-outline">
-              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                Hijri calculation
-              </span>
-              <span className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                Umm al-Qura
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-md py-md border-b border-light-outline dark:border-dark-outline">
-              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                Show Hijri date
-              </span>
-              <ToggleSwitch
-                checked={store.settings.showHijri}
-                ariaLabel="Show Hijri date"
-                onToggle={() =>
-                  updateSettings((prev) => ({
-                    ...prev,
-                    showHijri: !prev.showHijri,
-                  }))
-                }
-              />
-            </div>
-          </div>
-        </section>
+          {/* 5. Daily Goals */}
+          <div>
+            <AccordionButton
+              title="Daily Goals"
+              summary={`${store.settings.dailyQuranGoal} ayahs · ${store.settings.dailyDhikrGoal} dhikr`}
+              isOpen={openSection === "goals"}
+              onToggle={() => toggleSection("goals")}
+            />
+            {openSection === "goals" && (
+              <div className="pb-md flex flex-col gap-sm">
+                <div className="flex items-center justify-between gap-md py-xs">
+                  <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                    Daily Qur&apos;an goal (ayahs)
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={store.settings.dailyQuranGoal}
+                    aria-label="Daily Qur'an goal in ayahs"
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (!Number.isNaN(val) && val > 0) {
+                        updateSettings((prev) => ({ ...prev, dailyQuranGoal: val }));
+                      }
+                    }}
+                    className="w-24 px-sm py-xs rounded-[2px] border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-right text-light-on-surface dark:text-dark-on-surface"
+                  />
+                </div>
 
-        {/* Daily Goals & Appearance */}
-        <section aria-labelledby="goals-settings-heading" className="flex flex-col gap-sm">
-          <h2
-            id="goals-settings-heading"
-            className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted"
-          >
-            Daily Goals &amp; Appearance
-          </h2>
-          <div className="flex flex-col">
-            <div className="py-md flex items-center justify-between gap-md border-b border-light-outline dark:border-dark-outline">
-              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                Daily Qur&apos;an goal (ayahs)
-              </span>
-              <input
-                type="number"
-                min={1}
-                max={500}
-                value={store.settings.dailyQuranGoal}
-                aria-label="Daily Qur'an goal in ayahs"
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  if (!Number.isNaN(val) && val > 0) {
-                    updateSettings((prev) => ({ ...prev, dailyQuranGoal: val }));
-                  }
-                }}
-                className="w-24 px-sm py-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-right text-light-on-surface dark:text-dark-on-surface"
-              />
-            </div>
-
-            <div className="py-md flex items-center justify-between gap-md border-b border-light-outline dark:border-dark-outline">
-              <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                Daily Dhikr goal
-              </span>
-              <input
-                type="number"
-                min={1}
-                max={10000}
-                value={store.settings.dailyDhikrGoal}
-                aria-label="Daily Dhikr goal"
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  if (!Number.isNaN(val) && val > 0) {
-                    updateSettings((prev) => ({ ...prev, dailyDhikrGoal: val }));
-                  }
-                }}
-                className="w-24 px-sm py-xs rounded border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-right text-light-on-surface dark:text-dark-on-surface"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-md py-md border-b border-light-outline dark:border-dark-outline">
-              <div className="flex flex-col gap-xs">
-                <span className="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                  Dark theme
-                </span>
-                <span
-                  id="theme-desc"
-                  className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted"
-                >
-                  Deep olive night palette.
-                </span>
+                <div className="flex items-center justify-between gap-md py-xs">
+                  <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                    Daily Dhikr goal
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10000}
+                    value={store.settings.dailyDhikrGoal}
+                    aria-label="Daily Dhikr goal"
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (!Number.isNaN(val) && val > 0) {
+                        updateSettings((prev) => ({ ...prev, dailyDhikrGoal: val }));
+                      }
+                    }}
+                    className="w-24 px-sm py-xs rounded-[2px] border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-right text-light-on-surface dark:text-dark-on-surface"
+                  />
+                </div>
               </div>
-              <ToggleSwitch
-                checked={store.settings.theme === "dark"}
-                ariaLabel="Dark theme"
-                ariaDescribedBy="theme-desc"
-                onToggle={() =>
-                  updateSettings((prev) => ({
-                    ...prev,
-                    theme: prev.theme === "dark" ? "light" : "dark",
-                  }))
-                }
-              />
-            </div>
+            )}
           </div>
-        </section>
 
-        {/* Account */}
+          {/* 6. Theme */}
+          <div>
+            <AccordionButton
+              title="Theme"
+              summary={store.settings.theme === "dark" ? "Dark" : "Light"}
+              isOpen={openSection === "theme"}
+              onToggle={() => toggleSection("theme")}
+            />
+            {openSection === "theme" && (
+              <div className="pb-md grid grid-cols-2 gap-sm">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSettings((prev) => ({ ...prev, theme: "light" }))
+                  }
+                  className={`min-h-[42px] px-md py-xs rounded-[2px] border font-label text-label-sm transition-colors ${
+                    store.settings.theme === "light"
+                      ? "border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary"
+                      : "border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface"
+                  }`}
+                >
+                  Light
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSettings((prev) => ({ ...prev, theme: "dark" }))
+                  }
+                  className={`min-h-[42px] px-md py-xs rounded-[2px] border font-label text-label-sm transition-colors ${
+                    store.settings.theme === "dark"
+                      ? "border-light-primary bg-light-primary text-light-on-primary dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary"
+                      : "border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface"
+                  }`}
+                >
+                  Dark
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Account (Unchanged) */}
         <section aria-labelledby="account-heading" className="flex flex-col gap-md pb-xl">
           <div className="flex items-center justify-between gap-md">
             <h2
