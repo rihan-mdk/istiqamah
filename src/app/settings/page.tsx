@@ -234,24 +234,19 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-lg pt-lg flex flex-col gap-xl">
-      <header className="flex items-center gap-sm">
+      <header className="relative flex items-center justify-center min-h-[44px]">
         <Link
           href="/"
           aria-label="Back to Home"
-          className="lg:hidden inline-flex items-center justify-center w-[44px] h-[44px] -ml-sm rounded-full text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change"
+          className="lg:hidden absolute left-0 inline-flex items-center justify-center w-[44px] h-[44px] -ml-sm rounded-full text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change"
         >
           <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
             arrow_back
           </span>
         </Link>
-        <div className="flex flex-col">
-          <span className="font-label text-label-sm uppercase tracking-wider text-light-on-surface-muted dark:text-dark-on-surface-muted">
-            Preferences
-          </span>
-          <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface dark:text-dark-on-surface">
-            Settings
-          </h1>
-        </div>
+        <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface dark:text-dark-on-surface text-center">
+          Settings
+        </h1>
       </header>
 
       <main className="flex flex-col gap-xl">
