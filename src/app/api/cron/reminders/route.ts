@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import type { ReminderSetting } from "@/types/istiqamah";
 
 function getHHMMInTimezone(date: Date, timeZone: string): string {
