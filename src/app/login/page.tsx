@@ -30,7 +30,7 @@ export default function LoginPage() {
           <img
             src="/images/istiqamah-logo.png"
             alt="Istiqamah"
-            className="h-[72px] w-auto object-contain drop-shadow-[0_2px_10px_rgba(241,232,216,0.85)]"
+            className="h-[104px] w-auto object-contain drop-shadow-[0_2px_10px_rgba(241,232,216,0.85)]"
           />
         </Link>
 

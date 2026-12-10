@@ -96,7 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <img
                 src="/images/istiqamah-logo.png"
                 alt="Istiqamah"
-                className="h-[40px] w-auto object-contain"
+                className="h-[52px] w-auto object-contain"
               />
             </Link>
 
