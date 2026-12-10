@@ -105,3 +105,7 @@ create policy "Users manage own daily goals" on public.daily_goals
 
 create policy "Users manage own reminder settings" on public.reminder_settings
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Grant schema and table privileges to authenticated and service_role
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to authenticated, service_role;
