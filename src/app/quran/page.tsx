@@ -122,8 +122,18 @@ export default function QuranPage() {
     );
   }, [searchQuery]);
 
-  const showBismillahHeader =
-    activeSurah.number !== 1 && activeSurah.number !== 9;
+  const showBismillahHeader = activeSurah.number !== 9;
+
+  const displayedAyahs = useMemo(() => {
+    if (!ayahs) return null;
+    if (activeSurah.number === 1 && ayahs.length > 1) {
+      return ayahs.slice(1).map((a, idx) => ({
+        ...a,
+        numberInSurah: idx + 1,
+      }));
+    }
+    return ayahs;
+  }, [ayahs, activeSurah.number]);
 
   const arabicTextSize = largeArabic
     ? "text-[28px] sm:text-[32px]"
@@ -361,9 +371,9 @@ export default function QuranPage() {
       {/* Scrollable Surah Content */}
       <main className="max-w-3xl w-full mx-auto px-lg py-lg flex flex-col gap-lg">
         {showBismillahHeader && (
-          <div className="py-md text-center">
+          <div className="py-lg text-center border-b border-light-outline/60 dark:border-dark-outline/60">
             <p
-              className="font-arabic text-[26px] sm:text-[30px] text-light-on-surface dark:text-dark-on-surface"
+              className="font-arabic text-[30px] sm:text-[36px] text-light-on-surface dark:text-dark-on-surface leading-[1.9]"
               lang="ar"
               dir="rtl"
             >
@@ -376,7 +386,7 @@ export default function QuranPage() {
           <div className="py-2xl text-center font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
             Loading Surah {activeSurah.name}...
           </div>
-        ) : ayahs === null ? (
+        ) : displayedAyahs === null ? (
           <div className="py-2xl flex flex-col items-center gap-md text-center">
             <p className="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted">
               Unable to load Surah {activeSurah.name} while offline. Please check your connection and try again.
@@ -396,7 +406,7 @@ export default function QuranPage() {
               lang="ar"
               className={`font-arabic ${arabicTextSize} text-light-on-surface dark:text-dark-on-surface text-justify leading-[2.4]`}
             >
-              {ayahs.map((ayah) => {
+              {displayedAyahs.map((ayah) => {
                 const isBookmarked =
                   store.quran.lastSurah === activeSurah.number &&
                   ayah.numberInSurah === store.quran.lastAyah;
@@ -430,7 +440,7 @@ export default function QuranPage() {
           </div>
         ) : (
           <div className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
-            {ayahs.map((ayah) => {
+            {displayedAyahs.map((ayah) => {
               const isBookmarked =
                 store.quran.lastSurah === activeSurah.number &&
                 ayah.numberInSurah === store.quran.lastAyah;
