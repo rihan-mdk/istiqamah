@@ -1,6 +1,10 @@
 import type { ReminderSetting } from "@/types/istiqamah";
+import { getSupabaseClient } from "@/lib/supabase";
+import { getTodayKey } from "@/lib/hijri";
 
 export type NotificationStatus = "supported" | "granted" | "denied" | "unsupported";
+
+const FIRED_STORAGE_KEY = "istiqamah-fired-reminders";
 
 export function getNotificationStatus(): NotificationStatus {
   if (typeof window === "undefined" || !("Notification" in window)) {
@@ -53,30 +57,141 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
   }
 }
 
-export async function sendTestNotification(): Promise<boolean> {
+async function showAppNotification(
+  title: string,
+  body: string,
+  url: string,
+  tag: string
+): Promise<boolean> {
   if (typeof window === "undefined" || !("Notification" in window)) return false;
   if (Notification.permission !== "granted") return false;
 
   if ("serviceWorker" in navigator) {
     try {
       const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification("Istiqamah", {
-        body: "Reminders are active. May Allah grant consistency in your daily worship.",
+      await reg.showNotification(title, {
+        body,
         icon: "/icons/icon-192.png",
         badge: "/icons/icon-192.png",
-        tag: "istiqamah-test",
+        tag,
+        data: { url },
       });
       return true;
     } catch {
-      // fall through to Notification constructor
+      // fall through
     }
   }
 
-  new Notification("Istiqamah", {
-    body: "Reminders are active. May Allah grant consistency in your daily worship.",
+  new Notification(title, {
+    body,
     icon: "/icons/icon-192.png",
+    tag,
   });
   return true;
+}
+
+export async function sendTestNotification(): Promise<boolean> {
+  return showAppNotification(
+    "Istiqamah",
+    "Reminders are active. May Allah grant consistency in your daily worship.",
+    "/",
+    "istiqamah-test"
+  );
+}
+
+function subtractMinutes(hhmm: string, mins: number): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return "";
+  let total = h * 60 + m - mins;
+  if (total < 0) total += 24 * 60;
+  const nh = Math.floor(total / 60) % 24;
+  const nm = total % 60;
+  return `${String(nh).padStart(2, "0")}:${String(nm).padStart(2, "0")}`;
+}
+
+export async function checkAndFireDueReminders(
+  reminders: ReminderSetting[],
+  prayerTimesMap: Record<string, string>,
+  now = new Date()
+): Promise<void> {
+  if (typeof window === "undefined" || !("Notification" in window)) return;
+  if (Notification.permission !== "granted") return;
+
+  const today = getTodayKey(now);
+  const currentHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(
+    now.getMinutes()
+  ).padStart(2, "0")}`;
+
+  let firedMap: Record<string, boolean> = {};
+  try {
+    const raw = localStorage.getItem(FIRED_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, boolean>;
+      for (const [k, v] of Object.entries(parsed)) {
+        if (k.startsWith(today)) firedMap[k] = v;
+      }
+    }
+  } catch {
+    firedMap = {};
+  }
+
+  const markAndFire = async (
+    key: string,
+    title: string,
+    body: string,
+    url: string
+  ) => {
+    if (firedMap[key]) return;
+    firedMap[key] = true;
+    try {
+      localStorage.setItem(FIRED_STORAGE_KEY, JSON.stringify(firedMap));
+    } catch {
+      // ignore
+    }
+    await showAppNotification(title, body, url, key);
+  };
+
+  for (const rem of reminders) {
+    if (!rem.enabled) continue;
+
+    if (rem.id === "salah") {
+      for (const [prayerName, timeStr] of Object.entries(prayerTimesMap)) {
+        if (timeStr === currentHHMM) {
+          await markAndFire(
+            `${today}:salah:${prayerName}`,
+            `${prayerName} Time`,
+            `It is time for ${prayerName} prayer.`,
+            "/salah"
+          );
+        }
+      }
+    } else if (rem.id === "pre_salah") {
+      const offset = rem.preMinutes ?? 15;
+      for (const [prayerName, timeStr] of Object.entries(prayerTimesMap)) {
+        if (subtractMinutes(timeStr, offset) === currentHHMM) {
+          await markAndFire(
+            `${today}:pre_salah:${prayerName}`,
+            `${prayerName} in ${offset} minutes`,
+            `Prepare for ${prayerName} prayer (${timeStr}).`,
+            "/salah"
+          );
+        }
+      }
+    } else if (rem.time && rem.time === currentHHMM) {
+      const urlMap: Record<string, string> = {
+        quran: "/quran",
+        morning_adhkar: "/adhkar",
+        evening_adhkar: "/adhkar",
+        personal_goal: "/progress",
+      };
+      await markAndFire(
+        `${today}:${rem.id}`,
+        rem.label,
+        rem.description,
+        urlMap[rem.id] ?? "/"
+      );
+    }
+  }
 }
 
 export async function subscribeToWebPush(): Promise<PushSubscription | null> {
@@ -109,5 +224,42 @@ export async function subscribeToWebPush(): Promise<PushSubscription | null> {
     });
   } catch {
     return null;
+  }
+}
+
+export async function syncPushSubscriptionToServer(
+  reminders: ReminderSetting[],
+  prayerTimesMap: Record<string, string>
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  const client = getSupabaseClient();
+  if (!client) return;
+
+  try {
+    const {
+      data: { session },
+    } = await client.auth.getSession();
+    if (!session?.access_token) return;
+
+    const subscription = await subscribeToWebPush();
+    if (!subscription) return;
+
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+    await fetch("/api/push/subscribe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({
+        subscription: subscription.toJSON(),
+        reminders,
+        prayerTimesMap,
+        timezone,
+      }),
+    });
+  } catch {
+    // ignore background sync failures
   }
 }

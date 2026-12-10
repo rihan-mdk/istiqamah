@@ -10,7 +10,12 @@ import {
   normalizeStoreForToday,
   saveStore,
 } from "@/lib/storage";
-import { registerServiceWorker, syncRemindersToServiceWorker } from "@/lib/notifications";
+import {
+  checkAndFireDueReminders,
+  registerServiceWorker,
+  syncPushSubscriptionToServer,
+  syncRemindersToServiceWorker,
+} from "@/lib/notifications";
 import type {
   IstiqamahStore,
   PrayerName,
@@ -111,7 +116,17 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
       prayerTimesMap[p.name] = p.formattedTime;
     }
     syncRemindersToServiceWorker(store.settings.reminders, prayerTimesMap);
+    syncPushSubscriptionToServer(store.settings.reminders, prayerTimesMap);
   }, [hydrated, store.settings.reminders, schedule.prayers]);
+
+  useEffect(() => {
+    if (!hydrated || !now) return;
+    const prayerTimesMap: Record<string, string> = {};
+    for (const p of schedule.prayers) {
+      prayerTimesMap[p.name] = p.formattedTime;
+    }
+    checkAndFireDueReminders(store.settings.reminders, prayerTimesMap, now);
+  }, [hydrated, now, store.settings.reminders, schedule.prayers]);
 
   const togglePrayer = useCallback((prayer: PrayerName) => {
     setStore((prev) => {
