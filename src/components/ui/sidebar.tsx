@@ -121,12 +121,12 @@ export const MobileSidebar = ({
     >
       <Link
         href="/"
-        className="bg-light-surface rounded px-sm py-xs inline-flex items-center justify-center w-fit"
+        className="inline-flex items-center justify-center w-fit -ml-2"
       >
         <img
           src="/images/istiqamah-logo.png"
           alt="Istiqamah"
-          className="h-[56px] w-auto object-contain"
+          className="h-[88px] w-auto object-contain"
         />
       </Link>
 
