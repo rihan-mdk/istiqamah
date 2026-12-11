@@ -48,6 +48,13 @@ export function getDefaultSettings(): UserSettings {
     fridayKahfDone: false,
     reminders: [
       {
+        id: "azan",
+        label: "Azan time notifications",
+        description: "Notify at each daily Azan time.",
+        enabled: false,
+        time: "",
+      },
+      {
         id: "salah",
         label: "Prayer time notifications",
         description: "Notify at each daily Salah time.",
@@ -194,7 +201,12 @@ export function loadStore(): IstiqamahStore {
           ...(parsed.settings?.customAzanTimes ?? {}),
         },
         reminders: parsed.settings?.reminders?.length
-          ? parsed.settings.reminders
+          ? [
+              ...defaults.settings.reminders.filter(
+                (def) => !parsed.settings?.reminders?.some((r) => r.id === def.id)
+              ),
+              ...parsed.settings.reminders,
+            ]
           : defaults.settings.reminders,
       },
       prayerLogs: parsed.prayerLogs ?? defaults.prayerLogs,

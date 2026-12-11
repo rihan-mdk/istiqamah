@@ -118,20 +118,24 @@ export function IstiqamahProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     const prayerTimesMap: Record<string, string> = {};
+    const azanTimesMap: Record<string, string> = {};
     for (const p of schedule.prayers) {
       prayerTimesMap[p.name] = p.formattedTime;
+      azanTimesMap[p.name] = p.formattedAzanTime;
     }
     syncRemindersToServiceWorker(store.settings.reminders, prayerTimesMap);
-    syncPushSubscriptionToServer(store.settings.reminders, prayerTimesMap);
+    syncPushSubscriptionToServer(store.settings.reminders, prayerTimesMap, azanTimesMap);
   }, [hydrated, store.settings.reminders, schedule.prayers]);
 
   useEffect(() => {
     if (!hydrated || !now) return;
     const prayerTimesMap: Record<string, string> = {};
+    const azanTimesMap: Record<string, string> = {};
     for (const p of schedule.prayers) {
       prayerTimesMap[p.name] = p.formattedTime;
+      azanTimesMap[p.name] = p.formattedAzanTime;
     }
-    checkAndFireDueReminders(store.settings.reminders, prayerTimesMap, now);
+    checkAndFireDueReminders(store.settings.reminders, prayerTimesMap, azanTimesMap, now);
   }, [hydrated, now, store.settings.reminders, schedule.prayers]);
 
   const togglePrayer = useCallback((prayer: PrayerName) => {

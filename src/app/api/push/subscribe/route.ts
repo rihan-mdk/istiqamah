@@ -39,6 +39,7 @@ export async function POST(request: Request) {
     reminders: {
       items: body.reminders ?? [],
       prayerTimesMap: body.prayerTimesMap ?? {},
+      azanTimesMap: body.azanTimesMap ?? {},
       timezone: body.timezone ?? "UTC",
     },
     updated_at: new Date().toISOString(),

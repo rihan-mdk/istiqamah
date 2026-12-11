@@ -32,6 +32,7 @@ export interface PrayerAdjustments {
 }
 
 export type ReminderId =
+  | "azan"
   | "salah"
   | "pre_salah"
   | "quran"

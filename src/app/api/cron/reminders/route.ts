@@ -80,11 +80,13 @@ async function handleCron(request: Request) {
     const payloadData = (row.reminders ?? {}) as {
       items?: ReminderSetting[];
       prayerTimesMap?: Record<string, string>;
+      azanTimesMap?: Record<string, string>;
       timezone?: string;
     };
 
     const items = Array.isArray(payloadData.items) ? payloadData.items : [];
     const prayerTimesMap = payloadData.prayerTimesMap ?? {};
+    const azanTimesMap = payloadData.azanTimesMap ?? prayerTimesMap;
     const timezone = payloadData.timezone || "UTC";
     const currentHHMM = getHHMMInTimezone(now, timezone);
 
@@ -92,7 +94,17 @@ async function handleCron(request: Request) {
 
     for (const rem of items) {
       if (!rem.enabled) continue;
-      if (rem.id === "salah") {
+      if (rem.id === "azan") {
+        for (const [name, timeStr] of Object.entries(azanTimesMap)) {
+          if (timeStr === currentHHMM) {
+            notifications.push({
+              title: `${name} Azan`,
+              body: `It is time for ${name} Azan (${timeStr}).`,
+              url: "/salah",
+            });
+          }
+        }
+      } else if (rem.id === "salah") {
         for (const [name, timeStr] of Object.entries(prayerTimesMap)) {
           if (timeStr === currentHHMM) {
             notifications.push({

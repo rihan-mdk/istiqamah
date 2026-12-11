@@ -112,6 +112,7 @@ function subtractMinutes(hhmm: string, mins: number): string {
 export async function checkAndFireDueReminders(
   reminders: ReminderSetting[],
   prayerTimesMap: Record<string, string>,
+  azanTimesMap: Record<string, string>,
   now = new Date()
 ): Promise<void> {
   if (typeof window === "undefined" || !("Notification" in window)) return;
@@ -154,7 +155,18 @@ export async function checkAndFireDueReminders(
   for (const rem of reminders) {
     if (!rem.enabled) continue;
 
-    if (rem.id === "salah") {
+    if (rem.id === "azan") {
+      for (const [prayerName, timeStr] of Object.entries(azanTimesMap)) {
+        if (timeStr === currentHHMM) {
+          await markAndFire(
+            `${today}:azan:${prayerName}`,
+            `${prayerName} Azan`,
+            `It is time for ${prayerName} Azan (${timeStr}).`,
+            "/salah"
+          );
+        }
+      }
+    } else if (rem.id === "salah") {
       for (const [prayerName, timeStr] of Object.entries(prayerTimesMap)) {
         if (timeStr === currentHHMM) {
           await markAndFire(
@@ -229,7 +241,8 @@ export async function subscribeToWebPush(): Promise<PushSubscription | null> {
 
 export async function syncPushSubscriptionToServer(
   reminders: ReminderSetting[],
-  prayerTimesMap: Record<string, string>
+  prayerTimesMap: Record<string, string>,
+  azanTimesMap: Record<string, string>
 ): Promise<void> {
   if (typeof window === "undefined") return;
   const client = getSupabaseClient();
@@ -256,6 +269,7 @@ export async function syncPushSubscriptionToServer(
         subscription: subscription.toJSON(),
         reminders,
         prayerTimesMap,
+        azanTimesMap,
         timezone,
       }),
     });
